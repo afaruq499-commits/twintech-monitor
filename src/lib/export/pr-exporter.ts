@@ -115,9 +115,12 @@ export function buildPrExportFilename(
 }
 
 /**
- * Mengekspor daftar komponen ke buffer Excel (.xlsx) yang mereplikasi penuh
- * struktur File 1 (PURCHASE REQUISITION) dan 100% kompatibel untuk di-import kembali.
+ * Mengekspor daftar komponen ke buffer Excel (.xlsx) sesuai template standar
+ * PURCHASE REQUISITION (12 kolom A..L, minimal 56 baris bernomor) dan
+ * tetap 100% kompatibel untuk di-import kembali melalui parser PR.
  */
+const MIN_PR_DATA_ROWS = 56;
+
 export async function exportPrToBuffer(
   input: ExportPrWorkbookInput
 ): Promise<Buffer> {
@@ -140,7 +143,7 @@ export async function exportPrToBuffer(
     },
   });
 
-  // Lebar kolom A..N mereplikasi File 1
+  // Lebar kolom A..L (12 kolom sesuai template resmi PR)
   const colWidths = [
     4.5, // A: NO.
     34.66, // B: PART TYPE (1)
@@ -148,14 +151,12 @@ export async function exportPrToBuffer(
     12.66, // D: PARTS NAME (1)
     4.44, // E: PARTS NAME (2)
     21.33, // F: PARTS NAME (3)
-    15, // G: DESCRIPTION (Supplier)
+    15, // G: DESCRIPTION (Merek / Supplier)
     8, // H: QTY
     8, // I: Unit
     11, // J: NOTE (1)
     35, // K: NOTE (2)
     14, // L: DATE OF USE
-    17.5, // M: HARGA
-    18.5, // N: TOTAL
   ];
   colWidths.forEach((w, idx) => {
     ws.getColumn(idx + 1).width = w;
@@ -204,7 +205,7 @@ export async function exportPrToBuffer(
   applyBoxBorder(ws, 4, 1, 7, 2);
   const deptCell = ws.getCell("A4");
   deptCell.value = (hdr.department ?? "ENGINEERING").trim() || "ENGINEERING";
-  deptCell.font = { name: "Roboto", size: 10, bold: true };
+  deptCell.font = { name: "Arial", size: 10, bold: true };
   deptCell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
 
   // 4 Kotak Kategori NOTE
@@ -264,41 +265,45 @@ export async function exportPrToBuffer(
   ws.getCell("L4").font = { name: "Arial", size: 10, bold: true };
   ws.getCell("L4").alignment = { horizontal: "center", vertical: "middle", wrapText: true };
 
-  // Baris 7 (sub-kotak tanda tangan)
+  // Baris 7 (sub-kotak tanda tangan & tanggal PR)
   ws.mergeCells("H7:J7");
   applyBoxBorder(ws, 7, 7, 7, 7);
   applyBoxBorder(ws, 7, 8, 7, 10);
   applyBoxBorder(ws, 7, 11, 7, 11);
   applyBoxBorder(ws, 7, 12, 7, 12);
   if (hdr.tanggalPr) {
-    ws.getCell("G7").value = hdr.tanggalPr;
-    ws.getCell("G7").font = { name: "Arial", size: 8.5 };
-    ws.getCell("G7").alignment = { horizontal: "center", vertical: "middle" };
+    const g7 = ws.getCell("G7");
+    if (/^\d{4}-\d{2}-\d{2}$/.test(hdr.tanggalPr.trim())) {
+      g7.value = new Date(`${hdr.tanggalPr.trim()}T00:00:00.000Z`);
+      g7.numFmt = "yyyy-mm-dd";
+    } else {
+      g7.value = hdr.tanggalPr;
+    }
+    g7.font = { name: "Arial", size: 9 };
+    g7.alignment = { horizontal: "center", vertical: "middle" };
   }
 
-  // ==================== BARIS 8: HEADER TABEL KOMPONEN ====================
+  // ==================== BARIS 8: HEADER TABEL KOMPONEN (A..L) ====================
   ws.mergeCells("B8:C8");
   ws.mergeCells("D8:F8");
   ws.mergeCells("J8:K8");
-  applyAllThinBorders(ws, 8, 1, 8, 14);
+  applyAllThinBorders(ws, 8, 1, 8, 12);
 
-  const tableHeaders: { addr: string; text: string; fontName: string; size: number }[] = [
-    { addr: "A8", text: "NO.", fontName: "Roboto", size: 11 },
-    { addr: "B8", text: "PART CODE", fontName: "Roboto", size: 11 },
-    { addr: "D8", text: "PART NAME", fontName: "Roboto", size: 11 },
-    { addr: "G8", text: "DESKRIPSI", fontName: "Roboto", size: 11 },
-    { addr: "H8", text: "QTY", fontName: "Arial", size: 10 },
-    { addr: "I8", text: "Unit", fontName: "Arial", size: 10 },
-    { addr: "J8", text: "NOTE", fontName: "Arial", size: 10 },
-    { addr: "L8", text: "DATE OF USE", fontName: "Arial", size: 10 },
-    { addr: "M8", text: "HARGA", fontName: "Arial", size: 10 },
-    { addr: "N8", text: "TOTAL", fontName: "Arial", size: 10 },
+  const tableHeaders: { addr: string; text: string }[] = [
+    { addr: "A8", text: "NO." },
+    { addr: "B8", text: "PART TYPE" },
+    { addr: "D8", text: "PARTS NAME" },
+    { addr: "G8", text: "DESCRIPTION" },
+    { addr: "H8", text: "QTY" },
+    { addr: "I8", text: "Unit" },
+    { addr: "J8", text: "NOTE" },
+    { addr: "L8", text: "DATE OF USE" },
   ];
 
   for (const th of tableHeaders) {
     const c = ws.getCell(th.addr);
     c.value = th.text;
-    c.font = { name: th.fontName, size: th.size, bold: true };
+    c.font = { name: "Arial", size: 10, bold: true };
     c.alignment = { horizontal: "center", vertical: "middle" };
     c.fill = {
       type: "pattern",
@@ -307,8 +312,8 @@ export async function exportPrToBuffer(
     };
   }
 
-  // ==================== BARIS 9+: DATA KOMPONEN PER KELOMPOK ====================
-  // Urutkan per kelompok berdasarkan urutan kemunculan pertama
+  // ==================== BARIS 9+: DATA KOMPONEN + BARIS KOSONG BERNOMOR ====================
+  // Urutkan per kelompok berdasarkan urutan kemunculan pertama tanpa memutus penomoran tabel
   const groupOrder: string[] = [];
   const groupedMap = new Map<string, ExportPrItemInput[]>();
   for (const item of input.items) {
@@ -320,149 +325,114 @@ export async function exportPrToBuffer(
     groupedMap.get(grp)!.push(item);
   }
 
-  let currentRow = 9;
-  let grandTotal = 0;
-
-  if (groupOrder.length === 0) {
-    // Minimal 1 baris kosong bila belum ada item
-    ws.getRow(currentRow).height = 16;
-    applyAllThinBorders(ws, currentRow, 1, currentRow, 14);
-    currentRow++;
-  } else {
-    groupOrder.forEach((grpName, grpIdx) => {
-      // Pisahkan antar kelompok dengan 1 baris kosong ber-border (persis R23 & R30 di File 1)
-      if (grpIdx > 0) {
-        ws.getRow(currentRow).height = 14;
-        applyAllThinBorders(ws, currentRow, 1, currentRow, 14);
-        currentRow++;
-      }
-
-      const grpItems = groupedMap.get(grpName) ?? [];
-      grpItems.forEach((item, idxInGrp) => {
-        const r = currentRow++;
-        ws.getRow(r).height = 18;
-
-        ws.mergeCells(`B${r}:C${r}`);
-        ws.mergeCells(`D${r}:F${r}`);
-        ws.mergeCells(`J${r}:K${r}`);
-        applyAllThinBorders(ws, r, 1, r, 14);
-
-        // Simpan nama kelompok di note sel kolom A baris pertama kelompok agar round-trip import 100% akurat
-        if (idxInGrp === 0) {
-          ws.getCell(r, 1).note = `Kelompok: ${grpName}`;
-        }
-
-        // A: NO.
-        const rawNo = item.noPr?.trim() ?? "";
-        const noCell = ws.getCell(r, 1);
-        noCell.value =
-          rawNo && /^\d+$/.test(rawNo)
-            ? Number(rawNo)
-            : rawNo
-              ? rawNo
-              : null;
-        noCell.font = { name: "Roboto", size: 10 };
-        noCell.alignment = { horizontal: "center", vertical: "middle" };
-
-        // B:C PART TYPE
-        const typeCell = ws.getCell(r, 2);
-        typeCell.value = item.partType.trim();
-        typeCell.font = { name: "Roboto", size: 10 };
-        typeCell.alignment = {
-          horizontal: "center",
-          vertical: "middle",
-          wrapText: true,
-        };
-
-        // D:F PARTS NAME
-        const nameCell = ws.getCell(r, 4);
-        nameCell.value = item.partName.trim();
-        nameCell.font = { name: "Roboto", size: 10 };
-        nameCell.alignment = {
-          horizontal: "center",
-          vertical: "middle",
-          wrapText: true,
-        };
-
-        // G: DESCRIPTION (Supplier)
-        const descCell = ws.getCell(r, 7);
-        descCell.value = item.supplier?.trim() || null;
-        descCell.font = { name: "Roboto", size: 10 };
-        descCell.alignment = { horizontal: "center", vertical: "middle" };
-
-        // H: QTY
-        const qtyVal = Number.isFinite(item.qty) && item.qty > 0 ? item.qty : 1;
-        const qtyCell = ws.getCell(r, 8);
-        qtyCell.value = qtyVal;
-        qtyCell.font = { name: "Arial", size: 10 };
-        qtyCell.alignment = { horizontal: "center", vertical: "middle" };
-
-        // I: Unit
-        const unitCell = ws.getCell(r, 9);
-        unitCell.value = item.unit?.trim() || "pcs";
-        unitCell.font = { name: "Arial", size: 10 };
-        unitCell.alignment = { horizontal: "center", vertical: "middle" };
-
-        // J:K NOTE
-        const noteCell = ws.getCell(r, 10);
-        noteCell.value = item.catatanPr?.trim() || null;
-        noteCell.font = { name: "Arial", size: 10 };
-        noteCell.alignment = {
-          horizontal: "left",
-          vertical: "middle",
-          wrapText: true,
-        };
-
-        // L: DATE OF USE
-        const dateCell = ws.getCell(r, 12);
-        if (item.tanggalPakai && /^\d{4}-\d{2}-\d{2}$/.test(item.tanggalPakai)) {
-          dateCell.value = new Date(`${item.tanggalPakai}T00:00:00.000Z`);
-          dateCell.numFmt = "dd/mm/yyyy";
-        } else {
-          dateCell.value = null;
-        }
-        dateCell.font = { name: "Arial", size: 10 };
-        dateCell.alignment = { horizontal: "center", vertical: "middle" };
-
-        // M: HARGA SATUAN
-        const hargaCell = ws.getCell(r, 13);
-        const unitPrice =
-          item.hargaSatuan !== null &&
-          item.hargaSatuan !== undefined &&
-          Number.isFinite(item.hargaSatuan)
-            ? item.hargaSatuan
-            : null;
-        hargaCell.value = unitPrice;
-        hargaCell.font = { name: "Arial", size: 10 };
-        hargaCell.alignment = { horizontal: "right", vertical: "middle" };
-        if (unitPrice !== null) {
-          hargaCell.numFmt = "#,##0";
-        }
-
-        // N: TOTAL (QTY x HARGA)
-        const totalCell = ws.getCell(r, 14);
-        totalCell.font = { name: "Arial", size: 10 };
-        totalCell.alignment = { horizontal: "right", vertical: "middle" };
-        if (unitPrice !== null) {
-          const computed = Math.round(qtyVal * unitPrice);
-          grandTotal += computed;
-          totalCell.value = {
-            formula: `H${r}*M${r}`,
-            result: computed,
-          };
-          totalCell.numFmt = "#,##0";
-        } else if (item.total !== null && item.total !== undefined) {
-          grandTotal += item.total;
-          totalCell.value = item.total;
-          totalCell.numFmt = "#,##0";
-        } else {
-          totalCell.value = null;
-        }
+  const orderedRows: { item: ExportPrItemInput; grpName: string; isFirstInGroup: boolean }[] = [];
+  for (const grpName of groupOrder) {
+    const grpItems = groupedMap.get(grpName) ?? [];
+    grpItems.forEach((item, idxInGrp) => {
+      orderedRows.push({
+        item,
+        grpName,
+        isFirstInGroup: idxInGrp === 0,
       });
     });
   }
 
-  const lastDataRow = currentRow - 1;
+  let currentRow = 9;
+  const totalTableRows = Math.max(orderedRows.length, MIN_PR_DATA_ROWS);
+
+  for (let i = 0; i < totalTableRows; i++) {
+    const r = currentRow++;
+    const seqNo = i + 1;
+    const entry = orderedRows[i];
+
+    ws.mergeCells(`B${r}:C${r}`);
+    ws.mergeCells(`D${r}:F${r}`);
+    ws.mergeCells(`J${r}:K${r}`);
+    applyAllThinBorders(ws, r, 1, r, 12);
+
+    // A: NO. (berurutan 1..N dan dilanjut baris kosong sampai minimal 56)
+    const noCell = ws.getCell(r, 1);
+    noCell.value = seqNo;
+    noCell.font = { name: "Arial", size: 10 };
+    noCell.alignment = { horizontal: "center", vertical: "middle" };
+
+    if (!entry) {
+      ws.getRow(r).height = 16;
+      continue;
+    }
+
+    const { item, grpName, isFirstInGroup } = entry;
+    const needsTallerRow =
+      item.partType.trim().length > 40 ||
+      item.partName.trim().length > 34 ||
+      (item.catatanPr?.trim().length ?? 0) > 40;
+    ws.getRow(r).height = needsTallerRow ? 24 : 18;
+
+    // Simpan nama kelompok di note sel kolom A baris pertama kelompok agar round-trip import akurat
+    if (isFirstInGroup) {
+      noCell.note = `Kelompok: ${grpName}`;
+    }
+
+    // B:C PART TYPE
+    const typeCell = ws.getCell(r, 2);
+    typeCell.value = item.partType.trim();
+    typeCell.font = { name: "Arial", size: 10 };
+    typeCell.alignment = {
+      horizontal: "center",
+      vertical: "middle",
+      wrapText: true,
+    };
+
+    // D:F PARTS NAME
+    const nameCell = ws.getCell(r, 4);
+    nameCell.value = item.partName.trim();
+    nameCell.font = { name: "Arial", size: 10 };
+    nameCell.alignment = {
+      horizontal: "center",
+      vertical: "middle",
+      wrapText: true,
+    };
+
+    // G: DESCRIPTION (Merek / Supplier)
+    const descCell = ws.getCell(r, 7);
+    descCell.value = item.supplier?.trim() || null;
+    descCell.font = { name: "Arial", size: 10 };
+    descCell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+
+    // H: QTY
+    const qtyVal = Number.isFinite(item.qty) && item.qty > 0 ? item.qty : 1;
+    const qtyCell = ws.getCell(r, 8);
+    qtyCell.value = qtyVal;
+    qtyCell.font = { name: "Arial", size: 10 };
+    qtyCell.alignment = { horizontal: "center", vertical: "middle" };
+
+    // I: Unit
+    const unitCell = ws.getCell(r, 9);
+    unitCell.value = item.unit?.trim() || "Pcs";
+    unitCell.font = { name: "Arial", size: 10 };
+    unitCell.alignment = { horizontal: "center", vertical: "middle" };
+
+    // J:K NOTE
+    const noteCell = ws.getCell(r, 10);
+    noteCell.value = item.catatanPr?.trim() || null;
+    noteCell.font = { name: "Arial", size: 10 };
+    noteCell.alignment = {
+      horizontal: "left",
+      vertical: "middle",
+      wrapText: true,
+    };
+
+    // L: DATE OF USE
+    const dateCell = ws.getCell(r, 12);
+    if (item.tanggalPakai && /^\d{4}-\d{2}-\d{2}$/.test(item.tanggalPakai)) {
+      dateCell.value = new Date(`${item.tanggalPakai}T00:00:00.000Z`);
+      dateCell.numFmt = "yyyy-mm-dd";
+    } else {
+      dateCell.value = null;
+    }
+    dateCell.font = { name: "Arial", size: 10 };
+    dateCell.alignment = { horizontal: "center", vertical: "middle" };
+  }
 
   // ==================== FOOTER: PARTS NAME, PARTS NUMBER, JOB NUMBER, CUSTOMER ====================
   const ftr = input.footer ?? {};
@@ -493,36 +463,11 @@ export async function exportPrToBuffer(
     valCell.alignment = { horizontal: "left", vertical: "middle" };
   });
 
-  // Kotak kanan footer H..L (persis H37:L40 di File 1)
+  // Kotak kanan footer H..L
   ws.mergeCells(`H${footerStart}:L${footerStart + 3}`);
   applyBoxBorder(ws, footerStart, 8, footerStart + 3, 12);
 
-  // Ringkasan GRAND TOTAL di kolom M:N baris pertama footer
-  const gtLabelCell = ws.getCell(footerStart, 13);
-  gtLabelCell.value = "GRAND TOTAL";
-  gtLabelCell.font = { name: "Arial", size: 10, bold: true };
-  gtLabelCell.alignment = { horizontal: "center", vertical: "middle" };
-  gtLabelCell.border = THIN_BORDER;
-  gtLabelCell.fill = {
-    type: "pattern",
-    pattern: "solid",
-    fgColor: { argb: "FFF1F5F9" },
-  };
-
-  const gtValCell = ws.getCell(footerStart, 14);
-  gtValCell.value = {
-    formula: `SUM(N9:N${lastDataRow})`,
-    result: grandTotal,
-  };
-  gtValCell.numFmt = "#,##0";
-  gtValCell.font = { name: "Arial", size: 10, bold: true };
-  gtValCell.alignment = { horizontal: "right", vertical: "middle" };
-  gtValCell.border = THIN_BORDER;
-  gtValCell.fill = {
-    type: "pattern",
-    pattern: "solid",
-    fgColor: { argb: "FFFFF2CC" },
-  };
+  ws.pageSetup.printArea = `A1:L${footerStart + 3}`;
 
   const out = await wb.xlsx.writeBuffer();
   return Buffer.from(out);

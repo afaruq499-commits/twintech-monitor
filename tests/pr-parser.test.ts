@@ -462,6 +462,30 @@ describe("Master Katalog Komponen & Round-Trip Export -> Import PR Excel", () =>
       ],
     });
 
+    // Verifikasi struktur template PR Excel 12 kolom (A..L, minimal 56 baris bernomor, tanpa kolom HARGA/TOTAL)
+    const ExcelJS = await import("exceljs");
+    const checkWb = new ExcelJS.Workbook();
+    await checkWb.xlsx.load(buf as unknown as ArrayBuffer);
+    const checkWs = checkWb.worksheets[0]!;
+    expect(checkWs.getCell("A8").value).toBe("NO.");
+    expect(checkWs.getCell("B8").value).toBe("PART TYPE");
+    expect(checkWs.getCell("D8").value).toBe("PARTS NAME");
+    expect(checkWs.getCell("G8").value).toBe("DESCRIPTION");
+    expect(checkWs.getCell("H8").value).toBe("QTY");
+    expect(checkWs.getCell("I8").value).toBe("Unit");
+    expect(checkWs.getCell("J8").value).toBe("NOTE");
+    expect(checkWs.getCell("L8").value).toBe("DATE OF USE");
+    expect(checkWs.getCell("M8").value).toBeNull();
+    expect(checkWs.getCell("N8").value).toBeNull();
+    expect(checkWs.getCell("A9").value).toBe(1);
+    expect(checkWs.getCell("A10").value).toBe(2);
+    expect(checkWs.getCell("A11").value).toBe(3);
+    expect(checkWs.getCell("A12").value).toBe(4);
+    expect(checkWs.getCell("A64").value).toBe(56);
+    expect(checkWs.getCell("A65").value).toBe(" PARTS NAME");
+    expect(checkWs.getCell("D65").value).toBe("ROBOT CELL AICC");
+    expect(checkWs.getCell("M65").value).toBeNull();
+
     // Import kembali buffer hasil export menggunakan parsePrWorkbook!
     const reparsed = await parsePrWorkbook(buf, filename);
 
@@ -490,12 +514,13 @@ describe("Master Katalog Komponen & Round-Trip Export -> Import PR Excel", () =>
 
     expect(reparsed.rows[0].partType).toBe("FX5U-32MR/ES");
     expect(reparsed.rows[0].tanggalPakai).toBe("2026-11-10");
-    expect(reparsed.rows[0].total).toBe(5665000);
+    expect(reparsed.rows[0].hargaSatuan).toBeNull();
+    expect(reparsed.rows[0].total).toBeNull();
 
     expect(reparsed.rows[2].kelompok).toBe("Panel Robot Custom");
     expect(reparsed.rows[2].qty).toBe(4);
-    expect(reparsed.rows[2].hargaSatuan).toBe(40000);
-    expect(reparsed.rows[2].total).toBe(160000);
+    expect(reparsed.rows[2].hargaSatuan).toBeNull();
+    expect(reparsed.rows[2].total).toBeNull();
   });
 
   it("mencari dan mengurutkan pilihan katalog sesuai key search (1 huruf, singkatan, & multi-kata)", () => {

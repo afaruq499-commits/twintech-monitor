@@ -151,12 +151,22 @@ export function parsePrWorksheet(ws: ExcelJS.Worksheet, filename = ""): ParsedPr
     customer: footerVal("CUSTOMER"),
   };
 
+  const extractNoteText = (note: ExcelJS.Comment | string | undefined): string | null => {
+    if (!note) return null;
+    if (typeof note === "string") return note;
+    if (Array.isArray(note.texts)) {
+      return note.texts.map((t) => t.text).join("");
+    }
+    return null;
+  };
+
   const rows: ParsedComponent[] = [];
   const groups: string[] = [];
   let groupIdx = 0;
   let inGroup = false;
   let seq = 0;
   let lastRowNo: number | null = null;
+  let currentNoteGroup: string | null = null;
 
   for (let r = headerRow + 1; r < footerRow; r++) {
     const partType = cellText(ws, r, COL.TYPE);
@@ -168,8 +178,13 @@ export function parsePrWorksheet(ws: ExcelJS.Worksheet, filename = ""): ParsedPr
     if (isBlank) {
       inGroup = false;
       lastRowNo = null;
+      currentNoteGroup = null;
       continue;
     }
+
+    const rawNote = extractNoteText(ws.getCell(r, COL.NO).note);
+    const noteMatch = rawNote?.match(/Kelompok:\s*(.+)/i);
+    const rowNoteGroup = noteMatch?.[1]?.trim() || null;
 
     const noRaw = cellText(ws, r, COL.NO);
     const noNum = noRaw ? parseInt(noRaw.trim(), 10) : NaN;
@@ -179,14 +194,23 @@ export function parsePrWorksheet(ws: ExcelJS.Worksheet, filename = ""): ParsedPr
       noNum === 1 &&
       lastRowNo !== null &&
       lastRowNo > 1;
+    const isGroupNoteSwitch =
+      inGroup &&
+      rowNoteGroup !== null &&
+      currentNoteGroup !== null &&
+      rowNoteGroup !== currentNoteGroup;
 
-    if (isNumberReset) {
+    if (isNumberReset || isGroupNoteSwitch) {
       groupIdx++;
       groups.push(`Kelompok ${groupIdx}`);
+      currentNoteGroup = rowNoteGroup;
     } else if (!inGroup) {
       groupIdx++;
       groups.push(`Kelompok ${groupIdx}`);
       inGroup = true;
+      currentNoteGroup = rowNoteGroup;
+    } else if (rowNoteGroup !== null && currentNoteGroup === null) {
+      currentNoteGroup = rowNoteGroup;
     }
     if (!isNaN(noNum)) {
       lastRowNo = noNum;
@@ -228,15 +252,6 @@ export function parsePrWorksheet(ws: ExcelJS.Worksheet, filename = ""): ParsedPr
   }
 
   // Beri nama kelompok yang bermakna bila bisa dikenali dari note sel / isi kelompok, fallback "Kelompok N"
-  const extractNoteText = (note: ExcelJS.Comment | string | undefined): string | null => {
-    if (!note) return null;
-    if (typeof note === "string") return note;
-    if (Array.isArray(note.texts)) {
-      return note.texts.map((t) => t.text).join("");
-    }
-    return null;
-  };
-
   const groupRenameMap = new Map<string, string>();
   const usedNames = new Set<string>();
   groups.forEach((gName, idx) => {
