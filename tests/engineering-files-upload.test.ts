@@ -1,9 +1,30 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 import { getHmiBrandBadge } from "@/components/ProjectHmiProgramPanel";
 import { POST as handleUpload } from "@/app/api/upload/route";
 import { GET as handleServeUpload } from "@/app/uploads/[...path]/route";
-import { unlink, rm } from "fs/promises";
+import { unlink } from "fs/promises";
 import path from "path";
+
+const mockGetSessionUser = vi.fn();
+vi.mock("@/lib/auth", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/auth")>();
+  return {
+    ...actual,
+    getSessionUser: () => mockGetSessionUser(),
+  };
+});
+
+beforeEach(() => {
+  mockGetSessionUser.mockResolvedValue({
+    id: "user-faruq",
+    username: "faruq",
+    nama: "Faruq",
+    role: "ADMIN",
+    jabatan: "Admin",
+    avatarText: "FQ",
+    warna: "#F05232",
+  });
+});
 
 // Test helper untuk ekstensi PLC badge
 function testPlcBrand(fileName: string) {
@@ -68,8 +89,17 @@ describe("Engineering File Formats & Badge Detection", () => {
 
 describe("Upload & Download Round-Trip for CAD & Engineering Files", () => {
   let uploadedDwgUrl = "";
-  let uploadedKprUrl = "";
-  let uploadedVfxUrl = "";
+
+  it("menolak upload tanpa sesi autentikasi (401)", async () => {
+    mockGetSessionUser.mockResolvedValueOnce(null);
+    const sampleDwgBytes = new Uint8Array([0x41, 0x43, 0x31, 0x30, 0x32, 0x34]);
+    const file = new File([sampleDwgBytes], "MTM.dwg", { type: "application/octet-stream" });
+    const formData = new FormData();
+    formData.append("file", file);
+    const req = new Request("http://localhost/api/upload", { method: "POST", body: formData });
+    const res = await handleUpload(req);
+    expect(res.status).toBe(401);
+  });
 
   it("berhasil mengunggah berkas AutoCAD DWG ke category wiring-diagrams", async () => {
     const sampleDwgBytes = new Uint8Array([0x41, 0x43, 0x31, 0x30, 0x32, 0x34]); // AC1024 DWG magic bytes
@@ -116,7 +146,10 @@ describe("Upload & Download Round-Trip for CAD & Engineering Files", () => {
     expect(json.success).toBe(true);
     expect(json.fileName).toBe("WEJ_11082026.kpr");
     expect(json.url).toMatch(/^\/uploads\/plc-programs\/\d+_WEJ_11082026\.kpr$/);
-    uploadedKprUrl = json.url;
+    try {
+      const segs = String(json.url).replace("/uploads/", "").split("/");
+      await unlink(path.join(process.cwd(), "public", "uploads", ...segs));
+    } catch {}
   });
 
   it("berhasil mengunggah berkas Keyence HMI .vfx ke category hmi-programs", async () => {
@@ -140,7 +173,10 @@ describe("Upload & Download Round-Trip for CAD & Engineering Files", () => {
     expect(json.success).toBe(true);
     expect(json.fileName).toBe("!AutoBackup0.vfx");
     expect(json.url).toMatch(/^\/uploads\/hmi-programs\/\d+__AutoBackup0\.vfx$/);
-    uploadedVfxUrl = json.url;
+    try {
+      const segs = String(json.url).replace("/uploads/", "").split("/");
+      await unlink(path.join(process.cwd(), "public", "uploads", ...segs));
+    } catch {}
   });
 
   it("menyajikan berkas unduhan dengan Content-Disposition attachment untuk dibuka di software laptop", async () => {

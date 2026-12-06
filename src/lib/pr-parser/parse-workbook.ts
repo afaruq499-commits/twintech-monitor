@@ -1,5 +1,6 @@
 import ExcelJS from "exceljs";
 import { cellText, masterValue } from "@/lib/excel/cells";
+import { MAX_EXCEL_ROWS } from "@/lib/file-security";
 import { parsePrice } from "./price";
 
 export type RowState = "OK" | "CHECK" | "ERROR";
@@ -105,7 +106,10 @@ export async function parsePrWorkbook(buffer: ArrayBuffer | Buffer, filename = "
 }
 
 export function parsePrWorksheet(ws: ExcelJS.Worksheet, filename = ""): ParsedPr {
-  const last = ws.rowCount;
+  const last = Math.min(ws.rowCount, MAX_EXCEL_ROWS);
+  if (ws.rowCount > MAX_EXCEL_ROWS) {
+    throw new Error(`Jumlah baris Excel melebihi batas maksimal (${MAX_EXCEL_ROWS} baris).`);
+  }
   let headerRow = findRow(
     ws,
     1,

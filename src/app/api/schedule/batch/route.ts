@@ -1,4 +1,9 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
+import { apiErrorResponse } from "@/lib/api-error";
+import { recordAuditLog } from "@/lib/audit-log";
+import { requireUser } from "@/lib/auth-guard";
+import { SCHEDULE_CELL_STATUSES } from "@/lib/constants";
 import { prisma } from "@/lib/db";
 import { fromIsoDateStr } from "@/lib/date-utils";
 import { pushScheduleWorkItemsToJobdeskPlan } from "@/lib/jobdesk-server";
@@ -9,19 +14,49 @@ import {
 
 export type { ScheduleBatchChangeItem };
 
+const batchChangeItemSchema = z.object({
+  workItemId: z.string().trim().min(1).max(80),
+  subScopeId: z.string().trim().max(80).nullable().optional(),
+  taskDetailId: z.string().trim().max(80).nullable().optional(),
+  tanggal: z.string().regex(/^\d{4}-\d{2}-\d{2}/),
+  action: z.enum(["UPSERT", "DELETE"]),
+  status: z.enum(SCHEDULE_CELL_STATUSES).optional(),
+  warnaCustom: z
+    .string()
+    .trim()
+    .regex(/^#[0-9a-fA-F]{6}$/)
+    .nullable()
+    .optional(),
+  catatan: z.string().trim().max(1000).nullable().optional(),
+});
+
+const scheduleBatchSchema = z.object({
+  changes: z
+    .array(batchChangeItemSchema)
+    .min(1, "Daftar perubahan sel tidak boleh kosong.")
+    .max(2000),
+});
+
 export async function POST(request: Request) {
   try {
-    const body = await request.json();
-    const changes: ScheduleBatchChangeItem[] = body.changes;
+    const auth = await requireUser();
+    if (auth.response) return auth.response;
 
-    if (!Array.isArray(changes) || changes.length === 0) {
+    const body = await request.json().catch(() => null);
+    const parsed = scheduleBatchSchema.safeParse(body);
+    if (!parsed.success) {
       return NextResponse.json(
-        { error: "Daftar perubahan sel tidak boleh kosong." },
+        {
+          error:
+            parsed.error.issues[0]?.message ??
+            "Daftar perubahan sel batch tidak valid.",
+        },
         { status: 400 }
       );
     }
 
-    // 1. Kumpulkan workItemId dan tanggal unik yang disentuh oleh batch
+    const changes: ScheduleBatchChangeItem[] = parsed.data.changes;
+
     const workItemIds = Array.from(
       new Set(changes.map((c) => c.workItemId).filter(Boolean))
     );
@@ -43,12 +78,8 @@ export async function POST(request: Request) {
       );
     }
 
-    // 2. Eksekusi dalam transaksi Prisma dengan batas timeout 60 detik (bukan default 5 detik)
-    // dan hanya maksimal 3 operasi query batch (findMany -> deleteMany -> createMany)
-    // sehingga ratusan perubahan dapat disimpan dalam hitungan < 200ms tanpa timeout.
     const result = await prisma.$transaction(
       async (tx) => {
-        // Ambil seluruh sel yang ada di DB untuk area yang disentuh dalam 1 query
         const existingCells = await tx.scheduleCell.findMany({
           where: {
             workItemId: { in: workItemIds },
@@ -56,20 +87,15 @@ export async function POST(request: Request) {
           },
         });
 
-        // Hitung diff in-memory secara instan
         const { idsToDelete, cellsToCreate, unchangedCount } =
           resolveScheduleBatchChanges(existingCells, changes);
 
-        // Hapus sel lama / sel yang berubah
         if (idsToDelete.length > 0) {
           await tx.scheduleCell.deleteMany({
-            where: {
-              id: { in: idsToDelete },
-            },
+            where: { id: { in: idsToDelete } },
           });
         }
 
-        // Simpan sel baru dalam 1 batch insert
         if (cellsToCreate.length > 0) {
           await tx.scheduleCell.createMany({
             data: cellsToCreate,
@@ -83,12 +109,24 @@ export async function POST(request: Request) {
         };
       },
       {
-        maxWait: 15000, // 15 detik waktu tunggu antrian pool koneksi DB
-        timeout: 60000, // 60 detik batas timeout transaksi interaktif
+        maxWait: 15000,
+        timeout: 60000,
       }
     );
 
     await pushScheduleWorkItemsToJobdeskPlan(workItemIds).catch(() => {});
+
+    await recordAuditLog({
+      user: auth.user,
+      action: "BATCH_UPDATE_SCHEDULE",
+      entity: "schedule_cell",
+      request,
+      metadata: {
+        changesCount: changes.length,
+        deletedCount: result.deletedCount,
+        createdCount: result.createdCount,
+      },
+    });
 
     return NextResponse.json({
       ok: true,
@@ -96,12 +134,10 @@ export async function POST(request: Request) {
       ...result,
     });
   } catch (err) {
-    console.error("POST /api/schedule/batch error:", err);
-    const detailMsg =
-      err instanceof Error ? err.message : "Terjadi kendala koneksi ke database.";
-    return NextResponse.json(
-      { error: `Gagal menyimpan perubahan batch jadwal: ${detailMsg}` },
-      { status: 500 }
+    return apiErrorResponse(
+      "POST /api/schedule/batch",
+      err,
+      "Gagal menyimpan perubahan batch jadwal."
     );
   }
 }

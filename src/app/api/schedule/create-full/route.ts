@@ -1,4 +1,7 @@
 import { NextResponse } from "next/server";
+import { apiErrorResponse } from "@/lib/api-error";
+import { recordAuditLog } from "@/lib/audit-log";
+import { requireUser } from "@/lib/auth-guard";
 import { prisma } from "@/lib/db";
 import {
   addDaysIso,
@@ -12,7 +15,10 @@ import { pushLaneWorkItemsToJobdeskPlan } from "@/lib/jobdesk-server";
 
 export async function POST(request: Request) {
   try {
-    const body = await request.json();
+    const auth = await requireUser();
+    if (auth.response) return auth.response;
+
+    const body = await request.json().catch(() => null);
     const parsed = createFullScheduleSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
@@ -206,21 +212,20 @@ export async function POST(request: Request) {
 
     await pushLaneWorkItemsToJobdeskPlan(createdLane.id).catch(() => {});
 
+    await recordAuditLog({
+      user: auth.user,
+      action: "CREATE_FULL_SCHEDULE",
+      entity: "lane",
+      entityId: createdLane.id,
+      request,
+      metadata: { projectId },
+    });
+
     return NextResponse.json(
       { ok: true, projectId, laneId: createdLane.id },
       { status: 201 }
     );
   } catch (err: unknown) {
-    console.error("POST /api/schedule/create-full error:", err);
-    const message =
-      err instanceof Error
-        ? err.message
-        : typeof err === "string"
-        ? err
-        : "Gagal membuat schedule proyek.";
-    return NextResponse.json(
-      { error: `Gagal membuat schedule: ${message}` },
-      { status: 500 }
-    );
+    return apiErrorResponse("POST /api/schedule/create-full", err, "Gagal membuat schedule proyek.");
   }
 }

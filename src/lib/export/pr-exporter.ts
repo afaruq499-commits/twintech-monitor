@@ -1,4 +1,8 @@
 import ExcelJS from "exceljs";
+import {
+  sanitizeSpreadsheetNullable,
+  sanitizeSpreadsheetText,
+} from "@/lib/file-security";
 
 export type PrNoteCategory =
   | "NEW PROJECT"
@@ -204,7 +208,9 @@ export async function exportPrToBuffer(
   ws.mergeCells("A4:B7");
   applyBoxBorder(ws, 4, 1, 7, 2);
   const deptCell = ws.getCell("A4");
-  deptCell.value = (hdr.department ?? "ENGINEERING").trim() || "ENGINEERING";
+  deptCell.value = sanitizeSpreadsheetText(
+    (hdr.department ?? "ENGINEERING").trim() || "ENGINEERING"
+  );
   deptCell.font = { name: "Arial", size: 10, bold: true };
   deptCell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
 
@@ -243,25 +249,25 @@ export async function exportPrToBuffer(
   // Kotak Tanda Tangan (Baris 4-6) & Sub-kotak Tanggal (Baris 7)
   ws.mergeCells("G4:G6");
   applyBoxBorder(ws, 4, 7, 6, 7);
-  ws.getCell("G4").value = hdr.prepared?.trim() || null;
+  ws.getCell("G4").value = sanitizeSpreadsheetNullable(hdr.prepared);
   ws.getCell("G4").font = { name: "Arial", size: 10, bold: true };
   ws.getCell("G4").alignment = { horizontal: "center", vertical: "middle", wrapText: true };
 
   ws.mergeCells("H4:J6");
   applyBoxBorder(ws, 4, 8, 6, 10);
-  ws.getCell("H4").value = hdr.checked?.trim() || null;
+  ws.getCell("H4").value = sanitizeSpreadsheetNullable(hdr.checked);
   ws.getCell("H4").font = { name: "Arial", size: 10, bold: true };
   ws.getCell("H4").alignment = { horizontal: "center", vertical: "middle", wrapText: true };
 
   ws.mergeCells("K4:K6");
   applyBoxBorder(ws, 4, 11, 6, 11);
-  ws.getCell("K4").value = hdr.purchasing?.trim() || null;
+  ws.getCell("K4").value = sanitizeSpreadsheetNullable(hdr.purchasing);
   ws.getCell("K4").font = { name: "Arial", size: 10, bold: true };
   ws.getCell("K4").alignment = { horizontal: "center", vertical: "middle", wrapText: true };
 
   ws.mergeCells("L4:L6");
   applyBoxBorder(ws, 4, 12, 6, 12);
-  ws.getCell("L4").value = hdr.approved?.trim() || null;
+  ws.getCell("L4").value = sanitizeSpreadsheetNullable(hdr.approved);
   ws.getCell("L4").font = { name: "Arial", size: 10, bold: true };
   ws.getCell("L4").alignment = { horizontal: "center", vertical: "middle", wrapText: true };
 
@@ -375,7 +381,7 @@ export async function exportPrToBuffer(
 
     // B:C PART TYPE
     const typeCell = ws.getCell(r, 2);
-    typeCell.value = item.partType.trim();
+    typeCell.value = sanitizeSpreadsheetText(item.partType.trim());
     typeCell.font = { name: "Arial", size: 10 };
     typeCell.alignment = {
       horizontal: "center",
@@ -385,7 +391,7 @@ export async function exportPrToBuffer(
 
     // D:F PARTS NAME
     const nameCell = ws.getCell(r, 4);
-    nameCell.value = item.partName.trim();
+    nameCell.value = sanitizeSpreadsheetText(item.partName.trim());
     nameCell.font = { name: "Arial", size: 10 };
     nameCell.alignment = {
       horizontal: "center",
@@ -395,7 +401,7 @@ export async function exportPrToBuffer(
 
     // G: DESCRIPTION (Merek / Supplier)
     const descCell = ws.getCell(r, 7);
-    descCell.value = item.supplier?.trim() || null;
+    descCell.value = sanitizeSpreadsheetNullable(item.supplier);
     descCell.font = { name: "Arial", size: 10 };
     descCell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
 
@@ -408,13 +414,13 @@ export async function exportPrToBuffer(
 
     // I: Unit
     const unitCell = ws.getCell(r, 9);
-    unitCell.value = item.unit?.trim() || "Pcs";
+    unitCell.value = sanitizeSpreadsheetText(item.unit?.trim() || "Pcs");
     unitCell.font = { name: "Arial", size: 10 };
     unitCell.alignment = { horizontal: "center", vertical: "middle" };
 
     // J:K NOTE
     const noteCell = ws.getCell(r, 10);
-    noteCell.value = item.catatanPr?.trim() || null;
+    noteCell.value = sanitizeSpreadsheetNullable(item.catatanPr);
     noteCell.font = { name: "Arial", size: 10 };
     noteCell.alignment = {
       horizontal: "left",
@@ -438,10 +444,10 @@ export async function exportPrToBuffer(
   const ftr = input.footer ?? {};
   const footerStart = currentRow;
   const footerRows: { label: string; value: string | null }[] = [
-    { label: " PARTS NAME", value: ftr.partsName?.trim() || null },
-    { label: " PARTS NUMBER", value: ftr.partsNumber?.trim() || null },
-    { label: " JOB NUMBER", value: ftr.jobNumber?.trim() || null },
-    { label: " CUSTOMER", value: ftr.customer?.trim() || null },
+    { label: " PARTS NAME", value: sanitizeSpreadsheetNullable(ftr.partsName) },
+    { label: " PARTS NUMBER", value: sanitizeSpreadsheetNullable(ftr.partsNumber) },
+    { label: " JOB NUMBER", value: sanitizeSpreadsheetNullable(ftr.jobNumber) },
+    { label: " CUSTOMER", value: sanitizeSpreadsheetNullable(ftr.customer) },
   ];
 
   footerRows.forEach((fr, idx) => {

@@ -1,12 +1,27 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
+import { apiErrorResponse } from "@/lib/api-error";
+import { recordAuditLog } from "@/lib/audit-log";
+import { requireUser } from "@/lib/auth-guard";
 import { prisma } from "@/lib/db";
 import { fromIsoDateStr, addDaysIso, todayIsoLocal } from "@/lib/date-utils";
 import { getAllScheduledEntries, getAppSettings } from "@/lib/data-queries";
 import { checkScheduleConflict } from "@/lib/schedule";
 import { pushScheduleWorkItemsToJobdeskPlan } from "@/lib/jobdesk-server";
-import type { ScheduleCellStatus, WorkType } from "@/lib/constants";
+import { SCHEDULE_CELL_STATUSES, type ScheduleCellStatus, type WorkType } from "@/lib/constants";
 
 export const dynamic = "force-dynamic";
+
+const rescheduleSchema = z.object({
+  workItemId: z.string().trim().min(1).max(80),
+  subScopeId: z.string().trim().max(80).optional().nullable(),
+  newStartDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  durationDays: z.coerce.number().int().min(1).max(60).default(1),
+  status: z.enum(SCHEDULE_CELL_STATUSES).default("TARGET"),
+  warnaCustom: z.string().trim().regex(/^#[0-9a-fA-F]{6}$/).nullable().optional(),
+  mode: z.enum(["MANUAL", "AUTO_FREE_SLOT", "BY_PRIORITY"]).default("MANUAL"),
+  allowParallelOverride: z.boolean().default(false),
+});
 
 const PRIORITY_SCORES: Record<string, number> = {
   TINGGI: 3,
@@ -16,24 +31,28 @@ const PRIORITY_SCORES: Record<string, number> = {
 
 export async function POST(request: Request) {
   try {
-    const body = await request.json();
+    const auth = await requireUser();
+    if (auth.response) return auth.response;
+
+    const body = await request.json().catch(() => null);
+    const parsed = rescheduleSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.issues[0]?.message ?? "Parameter reschedule tidak valid." },
+        { status: 400 }
+      );
+    }
+
     const {
       workItemId,
       subScopeId,
       newStartDate,
-      durationDays = 1,
-      status = "TARGET",
-      warnaCustom = null,
-      mode = "MANUAL", // "MANUAL" | "AUTO_FREE_SLOT" | "BY_PRIORITY"
-      allowParallelOverride = false,
-    } = body;
-
-    if (!workItemId || !newStartDate) {
-      return NextResponse.json(
-        { error: "Parameter workItemId dan newStartDate wajib diisi." },
-        { status: 400 }
-      );
-    }
+      durationDays,
+      status,
+      warnaCustom,
+      mode,
+      allowParallelOverride,
+    } = parsed.data;
 
     const duration = Math.max(1, Math.min(60, Number(durationDays) || 1));
 
@@ -219,17 +238,21 @@ export async function POST(request: Request) {
 
     await pushScheduleWorkItemsToJobdeskPlan([workItemId]).catch(() => {});
 
+    await recordAuditLog({
+      user: auth.user,
+      action: "RESCHEDULE_WORK_ITEM",
+      entity: "work_item",
+      entityId: workItemId,
+      request,
+      metadata: { start: targetDates[0], days: targetDates.length, mode },
+    });
+
     return NextResponse.json({
       ok: true,
       scheduledDates: targetDates,
       message: `Jadwal berhasil disesuaikan ke ${targetDates[0]} s/d ${targetDates[targetDates.length - 1]} (${targetDates.length} hari).`,
     });
   } catch (err: unknown) {
-    console.error("POST /api/schedule/reschedule error:", err);
-    const msg =
-      err instanceof Error
-        ? err.message
-        : "Gagal menyesuaikan tanggal jadwal.";
-    return NextResponse.json({ error: msg }, { status: 500 });
+    return apiErrorResponse("POST /api/schedule/reschedule", err, "Gagal menyesuaikan tanggal jadwal.");
   }
 }

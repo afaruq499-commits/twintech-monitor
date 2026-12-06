@@ -1,4 +1,7 @@
 import { NextResponse } from "next/server";
+import { apiErrorResponse } from "@/lib/api-error";
+import { recordAuditLog } from "@/lib/audit-log";
+import { requireUser } from "@/lib/auth-guard";
 import { prisma } from "@/lib/db";
 import { fromIsoDateStr } from "@/lib/date-utils";
 import { syncAutoPanelLayoutForProject } from "@/lib/panel-layout-sync";
@@ -9,8 +12,11 @@ export async function PATCH(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
+    const auth = await requireUser();
+    if (auth.response) return auth.response;
+
     const { id } = await context.params;
-    const body = await request.json();
+    const body = await request.json().catch(() => null);
     const parsed = componentUpdateSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
@@ -76,21 +82,28 @@ export async function PATCH(
       await syncAutoPanelLayoutForProject(prisma, existing.projectId);
     }
 
+    await recordAuditLog({
+      user: auth.user,
+      action: "UPDATE_COMPONENT",
+      entity: "component",
+      entityId: id,
+      request,
+    });
+
     return NextResponse.json({ component: updated });
   } catch (err) {
-    console.error("PATCH /api/components/[id] error:", err);
-    return NextResponse.json(
-      { error: "Gagal memperbarui komponen." },
-      { status: 500 }
-    );
+    return apiErrorResponse("PATCH /api/components/[id]", err, "Gagal memperbarui komponen.");
   }
 }
 
 export async function DELETE(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
   try {
+    const auth = await requireUser();
+    if (auth.response) return auth.response;
+
     const { id } = await context.params;
     const existing = await prisma.component.findUnique({
       where: { id },
@@ -108,12 +121,17 @@ export async function DELETE(
       await tx.component.delete({ where: { id } });
       await syncAutoPanelLayoutForProject(tx, existing.projectId);
     });
+
+    await recordAuditLog({
+      user: auth.user,
+      action: "DELETE_COMPONENT",
+      entity: "component",
+      entityId: id,
+      request,
+    });
+
     return NextResponse.json({ ok: true });
   } catch (err) {
-    console.error("DELETE /api/components/[id] error:", err);
-    return NextResponse.json(
-      { error: "Gagal menghapus komponen." },
-      { status: 500 }
-    );
+    return apiErrorResponse("DELETE /api/components/[id]", err, "Gagal menghapus komponen.");
   }
 }

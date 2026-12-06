@@ -1,17 +1,30 @@
 import { NextResponse } from "next/server";
+import { apiErrorResponse } from "@/lib/api-error";
+import { recordAuditLog } from "@/lib/audit-log";
+import { requireUser } from "@/lib/auth-guard";
 import { prisma } from "@/lib/db";
 import { fromIsoDateStr } from "@/lib/date-utils";
 import { getProjectsOverview } from "@/lib/data-queries";
 import { projectSchema } from "@/lib/validation/schemas";
 
 export async function GET() {
-  const projects = await getProjectsOverview();
-  return NextResponse.json({ projects });
+  try {
+    const auth = await requireUser();
+    if (auth.response) return auth.response;
+
+    const projects = await getProjectsOverview();
+    return NextResponse.json({ projects });
+  } catch (err) {
+    return apiErrorResponse("GET /api/projects", err, "Gagal memuat daftar proyek.");
+  }
 }
 
 export async function POST(request: Request) {
   try {
-    const body = await request.json();
+    const auth = await requireUser();
+    if (auth.response) return auth.response;
+
+    const body = await request.json().catch(() => null);
     const parsed = projectSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
@@ -39,12 +52,18 @@ export async function POST(request: Request) {
         warna: d.warna,
       },
     });
+
+    await recordAuditLog({
+      user: auth.user,
+      action: "CREATE_PROJECT",
+      entity: "project",
+      entityId: created.id,
+      request,
+      metadata: { nama: created.nama, client: created.client },
+    });
+
     return NextResponse.json({ project: created }, { status: 201 });
   } catch (err) {
-    console.error("POST /api/projects error:", err);
-    return NextResponse.json(
-      { error: "Gagal menyimpan proyek baru." },
-      { status: 500 }
-    );
+    return apiErrorResponse("POST /api/projects", err, "Gagal menyimpan proyek baru.");
   }
 }

@@ -1,4 +1,5 @@
 import ExcelJS from "exceljs";
+import { sanitizeSpreadsheetText } from "@/lib/file-security";
 import type {
   PlcAddressAllocationResult,
   PlcAddressEntry,
@@ -134,25 +135,25 @@ function writeEntryRow(
 
   // C: ALAMAT PLC
   const cAddr = ws.getCell(r, 3);
-  cAddr.value = entry.address;
+  cAddr.value = sanitizeSpreadsheetText(entry.address);
   cAddr.alignment = { horizontal: "center", vertical: "middle" };
   cAddr.font = { name: "Consolas", size: 10, bold: true, color: { argb: "FF1E40AF" } };
 
   // D: SIMBOL / TAG NAME
   const cSym = ws.getCell(r, 4);
-  cSym.value = entry.symbol;
+  cSym.value = sanitizeSpreadsheetText(entry.symbol);
   cSym.alignment = { horizontal: "left", vertical: "middle" };
   cSym.font = { name: "Consolas", size: 9.5, bold: true };
 
   // E: TIPE DATA
   const cData = ws.getCell(r, 5);
-  cData.value = entry.dataType;
+  cData.value = sanitizeSpreadsheetText(entry.dataType);
   cData.alignment = { horizontal: "center", vertical: "middle" };
   cData.font = { name: "Calibri", size: 9 };
 
   // F: FUNGSI & DESKRIPSI
   const cDesc = ws.getCell(r, 6);
-  cDesc.value = entry.description || "";
+  cDesc.value = sanitizeSpreadsheetText(entry.description || "");
   cDesc.alignment = { horizontal: "left", vertical: "middle" };
   cDesc.font = { name: "Calibri", size: 9.5 };
 

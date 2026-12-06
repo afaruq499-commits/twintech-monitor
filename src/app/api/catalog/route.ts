@@ -1,24 +1,29 @@
 import { NextResponse } from "next/server";
+import { apiErrorResponse } from "@/lib/api-error";
+import { recordAuditLog } from "@/lib/audit-log";
+import { requireUser } from "@/lib/auth-guard";
 import { getCatalogComponents } from "@/lib/catalog-queries";
 import { prisma } from "@/lib/db";
 import { catalogComponentSchema } from "@/lib/validation/schemas";
 
 export async function GET() {
   try {
+    const auth = await requireUser();
+    if (auth.response) return auth.response;
+
     const items = await getCatalogComponents();
     return NextResponse.json({ items });
   } catch (err) {
-    console.error("GET /api/catalog error:", err);
-    return NextResponse.json(
-      { error: "Gagal memuat katalog komponen." },
-      { status: 500 }
-    );
+    return apiErrorResponse("GET /api/catalog", err, "Gagal memuat katalog komponen.");
   }
 }
 
 export async function POST(request: Request) {
   try {
-    const body = await request.json();
+    const auth = await requireUser();
+    if (auth.response) return auth.response;
+
+    const body = await request.json().catch(() => null);
     const parsed = catalogComponentSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
@@ -54,12 +59,16 @@ export async function POST(request: Request) {
       },
     });
 
+    await recordAuditLog({
+      user: auth.user,
+      action: "CREATE_CATALOG_ITEM",
+      entity: "catalog_component",
+      entityId: created.id,
+      request,
+    });
+
     return NextResponse.json({ item: created }, { status: 201 });
   } catch (err) {
-    console.error("POST /api/catalog error:", err);
-    return NextResponse.json(
-      { error: "Gagal menyimpan komponen ke katalog." },
-      { status: 500 }
-    );
+    return apiErrorResponse("POST /api/catalog", err, "Gagal menyimpan komponen ke katalog.");
   }
 }

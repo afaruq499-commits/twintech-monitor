@@ -1,29 +1,46 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import {
   createSessionToken,
-  getSessionUser,
+  getSessionCookieOptions,
   SESSION_COOKIE_NAME,
 } from "@/lib/auth";
+import { requireUser } from "@/lib/auth-guard";
+import { recordAuditLog } from "@/lib/audit-log";
+import { enforceRateLimit, RATE_LIMIT_PRESETS } from "@/lib/rate-limit";
 import {
-  getAllUsers,
-  getUserById,
-  updateSelfCredentials,
-  updateTeamUserByAdmin,
+  getAllUsersAsync,
+  getUserByIdAsync,
+  updateSelfCredentialsAsync,
+  updateTeamUserByAdminAsync,
 } from "@/lib/users-store";
 
 export const dynamic = "force-dynamic";
 
+const updateSelfSchema = z.object({
+  action: z.literal("UPDATE_SELF").default("UPDATE_SELF"),
+  currentPassword: z.string().max(200).optional(),
+  newUsername: z.string().trim().min(2).max(80).optional(),
+  newNama: z.string().trim().min(1).max(150).optional(),
+  newPassword: z.string().max(200).optional(),
+});
+
+const updateTeamUserSchema = z.object({
+  action: z.literal("UPDATE_TEAM_USER"),
+  targetUserId: z.string().trim().min(1, "ID pengguna target diperlukan.").max(80),
+  newUsername: z.string().trim().min(2).max(80).optional(),
+  newNama: z.string().trim().min(1).max(150).optional(),
+  newJabatan: z.string().trim().min(1).max(200).optional(),
+  newPassword: z.string().max(200).optional(),
+});
+
 export async function GET() {
   try {
-    const session = await getSessionUser();
-    if (!session) {
-      return NextResponse.json(
-        { error: "Sesi telah berakhir. Silakan login kembali." },
-        { status: 401 }
-      );
-    }
+    const auth = await requireUser();
+    if (auth.response) return auth.response;
+    const session = auth.user;
 
-    const currentUser = getUserById(session.id);
+    const currentUser = await getUserByIdAsync(session.id);
     const isAdmin = session.role === "ADMIN";
 
     let teamUsers: Array<{
@@ -37,7 +54,7 @@ export async function GET() {
     }> = [];
 
     if (isAdmin) {
-      teamUsers = getAllUsers().map((u) => ({
+      teamUsers = (await getAllUsersAsync()).map((u) => ({
         id: u.id,
         username: u.username,
         nama: u.nama,
@@ -74,32 +91,37 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const session = await getSessionUser();
-    if (!session) {
-      return NextResponse.json(
-        { error: "Sesi telah berakhir. Silakan login kembali." },
-        { status: 401 }
-      );
-    }
+    const auth = await requireUser();
+    if (auth.response) return auth.response;
+    const session = auth.user;
 
-    const body = await request.json();
+    const rateLimited = enforceRateLimit(
+      request,
+      RATE_LIMIT_PRESETS.AUTH_MUTATION,
+      session.id
+    );
+    if (rateLimited) return rateLimited;
+
+    const body = await request.json().catch(() => null);
     const action = body?.action || "UPDATE_SELF";
 
     // 1. Aksi ubah profil sendiri (Username, Nama, Password)
     if (action === "UPDATE_SELF") {
-      const {
-        currentPassword,
-        newUsername,
-        newNama,
-        newPassword,
-      } = body;
+      const parsed = updateSelfSchema.safeParse({ ...body, action: "UPDATE_SELF" });
+      if (!parsed.success) {
+        return NextResponse.json(
+          { error: parsed.error.issues[0]?.message ?? "Input perubahan profil tidak valid." },
+          { status: 400 }
+        );
+      }
 
-      const result = updateSelfCredentials({
+      const d = parsed.data;
+      const result = await updateSelfCredentialsAsync({
         userId: session.id,
-        currentPassword,
-        newUsername,
-        newNama,
-        newPassword,
+        currentPassword: d.currentPassword,
+        newUsername: d.newUsername,
+        newNama: d.newNama,
+        newPassword: d.newPassword,
       });
 
       if (!result.success || !result.user) {
@@ -109,7 +131,6 @@ export async function POST(request: Request) {
         );
       }
 
-      // Update cookie sesi dengan info user terbaru
       const token = await createSessionToken(result.user);
       const res = NextResponse.json({
         ok: true,
@@ -117,11 +138,18 @@ export async function POST(request: Request) {
         user: result.user,
       });
 
-      res.cookies.set(SESSION_COOKIE_NAME, token, {
-        httpOnly: true,
-        sameSite: "lax",
-        path: "/",
-        maxAge: 60 * 60 * 24 * 30,
+      res.cookies.set(SESSION_COOKIE_NAME, token, getSessionCookieOptions());
+
+      await recordAuditLog({
+        user: session,
+        action: "UPDATE_SELF_CREDENTIALS",
+        entity: "app_user",
+        entityId: session.id,
+        request,
+        metadata: {
+          changedUsername: Boolean(d.newUsername && d.newUsername !== session.username),
+          changedPassword: Boolean(d.newPassword?.trim()),
+        },
       });
 
       return res;
@@ -136,27 +164,21 @@ export async function POST(request: Request) {
         );
       }
 
-      const {
-        targetUserId,
-        newUsername,
-        newNama,
-        newJabatan,
-        newPassword,
-      } = body;
-
-      if (!targetUserId) {
+      const parsed = updateTeamUserSchema.safeParse(body);
+      if (!parsed.success) {
         return NextResponse.json(
-          { error: "ID pengguna target diperlukan." },
+          { error: parsed.error.issues[0]?.message ?? "Input pengelolaan akun tim tidak valid." },
           { status: 400 }
         );
       }
 
-      const result = updateTeamUserByAdmin({
-        targetUserId,
-        newUsername,
-        newNama,
-        newJabatan,
-        newPassword,
+      const d = parsed.data;
+      const result = await updateTeamUserByAdminAsync({
+        targetUserId: d.targetUserId,
+        newUsername: d.newUsername,
+        newNama: d.newNama,
+        newJabatan: d.newJabatan,
+        newPassword: d.newPassword,
       });
 
       if (!result.success || !result.user) {
@@ -165,6 +187,18 @@ export async function POST(request: Request) {
           { status: 400 }
         );
       }
+
+      await recordAuditLog({
+        user: session,
+        action: "ADMIN_UPDATE_USER",
+        entity: "app_user",
+        entityId: d.targetUserId,
+        request,
+        metadata: {
+          targetUsername: result.user.username,
+          resetPassword: Boolean(d.newPassword?.trim()),
+        },
+      });
 
       return NextResponse.json({
         ok: true,

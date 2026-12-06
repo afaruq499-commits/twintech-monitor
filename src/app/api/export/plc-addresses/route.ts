@@ -1,4 +1,7 @@
 import { NextResponse } from "next/server";
+import { apiErrorResponse } from "@/lib/api-error";
+import { recordAuditLog } from "@/lib/audit-log";
+import { requireUser } from "@/lib/auth-guard";
 import { getAppSettings } from "@/lib/data-queries";
 import { prisma } from "@/lib/db";
 import {
@@ -9,11 +12,22 @@ import {
   generatePlcAddressesFromComponents,
   type PlcAddressingSystem,
 } from "@/lib/plc-address-allocator";
+import { enforceRateLimit, RATE_LIMIT_PRESETS } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   try {
+    const auth = await requireUser();
+    if (auth.response) return auth.response;
+
+    const rateLimited = enforceRateLimit(
+      request,
+      RATE_LIMIT_PRESETS.EXPORT,
+      auth.user.id
+    );
+    if (rateLimited) return rateLimited;
+
     const { searchParams } = new URL(request.url);
     const projectId = searchParams.get("projectId");
     const system =
@@ -132,11 +146,21 @@ export async function GET(request: Request) {
         }
       );
 
+      await recordAuditLog({
+        user: auth.user,
+        action: "EXPORT_PLC_ADDRESSES",
+        entity: "project",
+        entityId: projectId,
+        request,
+        metadata: { format: "csv" },
+      });
+
       return new NextResponse(csvBuffer as unknown as BodyInit, {
         status: 200,
         headers: {
           "Content-Type": "text/csv; charset=utf-8",
           "Content-Disposition": `attachment; filename="Tabel_IO_PLC_${safeProj}.csv"`,
+          "X-Content-Type-Options": "nosniff",
         },
       });
     }
@@ -158,19 +182,25 @@ export async function GET(request: Request) {
 
     const filename = `Tabel_IO_PLC_${safeProj}.xlsx`;
 
+    await recordAuditLog({
+      user: auth.user,
+      action: "EXPORT_PLC_ADDRESSES",
+      entity: "project",
+      entityId: projectId,
+      request,
+      metadata: { format: "xlsx" },
+    });
+
     return new NextResponse(buffer as unknown as BodyInit, {
       status: 200,
       headers: {
         "Content-Type":
           "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         "Content-Disposition": `attachment; filename="${filename}"`,
+        "X-Content-Type-Options": "nosniff",
       },
     });
   } catch (err) {
-    console.error("GET /api/export/plc-addresses error:", err);
-    return NextResponse.json(
-      { error: "Gagal mengekspor tabel pengelamatan PLC." },
-      { status: 500 }
-    );
+    return apiErrorResponse("GET /api/export/plc-addresses", err, "Gagal mengekspor tabel pengelamatan PLC.");
   }
 }

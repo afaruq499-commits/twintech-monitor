@@ -1,4 +1,7 @@
 import { NextResponse } from "next/server";
+import { apiErrorResponse } from "@/lib/api-error";
+import { recordAuditLog } from "@/lib/audit-log";
+import { requireUser } from "@/lib/auth-guard";
 import { prisma } from "@/lib/db";
 import { fromIsoDateStr } from "@/lib/date-utils";
 import { workItemSchema } from "@/lib/validation/schemas";
@@ -9,8 +12,11 @@ export async function PATCH(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
+    const auth = await requireUser();
+    if (auth.response) return auth.response;
+
     const { id } = await context.params;
-    const body = await request.json();
+    const body = await request.json().catch(() => null);
     const parsed = workItemSchema.omit({ laneId: true }).safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
@@ -161,21 +167,28 @@ export async function PATCH(
 
     await pushScheduleWorkItemsToJobdeskPlan([id]).catch(() => {});
 
+    await recordAuditLog({
+      user: auth.user,
+      action: "UPDATE_WORK_ITEM",
+      entity: "work_item",
+      entityId: id,
+      request,
+    });
+
     return NextResponse.json({ workItem: updated });
   } catch (err) {
-    console.error("PATCH /api/work-items/[id] error:", err);
-    return NextResponse.json(
-      { error: "Gagal memperbarui pekerjaan: " + (err instanceof Error ? err.message : String(err)) },
-      { status: 500 }
-    );
+    return apiErrorResponse("PATCH /api/work-items/[id]", err, "Gagal memperbarui pekerjaan.");
   }
 }
 
 export async function DELETE(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
   try {
+    const auth = await requireUser();
+    if (auth.response) return auth.response;
+
     const { id } = await context.params;
     await prisma.$transaction(async (tx) => {
       await tx.scheduleCell.deleteMany({ where: { workItemId: id } });
@@ -186,12 +199,16 @@ export async function DELETE(
     });
     await pushScheduleWorkItemsToJobdeskPlan([id]).catch(() => {});
 
+    await recordAuditLog({
+      user: auth.user,
+      action: "DELETE_WORK_ITEM",
+      entity: "work_item",
+      entityId: id,
+      request,
+    });
+
     return NextResponse.json({ ok: true });
   } catch (err) {
-    console.error("DELETE /api/work-items/[id] error:", err);
-    return NextResponse.json(
-      { error: "Gagal menghapus pekerjaan: " + (err instanceof Error ? err.message : String(err)) },
-      { status: 500 }
-    );
+    return apiErrorResponse("DELETE /api/work-items/[id]", err, "Gagal menghapus pekerjaan.");
   }
 }

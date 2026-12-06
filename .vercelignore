@@ -1,0 +1,13 @@
+local-backup/
+supabase/
+tests/
+docs/
+keuangan-app/
+tradedesk/
+scratch*
+cookie.txt
+*.bak
+*.log
+.env
+.env.*
+!.env.example

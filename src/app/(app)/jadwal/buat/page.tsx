@@ -1,11 +1,13 @@
 import { Suspense } from "react";
 import { CreateProjectScheduleClient } from "@/components/CreateProjectScheduleClient";
+import { requirePageUser } from "@/lib/auth-guard";
 import { todayIsoLocal, toIsoDateStr } from "@/lib/date-utils";
 import { prisma } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
 export default async function BuatScheduleProyekPage() {
+  await requirePageUser();
   // Proyek aktif + Proyek After Sales (meski sudah selesai), kecuali berstatus "EXPIRED"
   const projects = await prisma.project.findMany({
     where: {

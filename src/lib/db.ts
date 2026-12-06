@@ -67,16 +67,21 @@ export async function withDbRetry<T>(
   for (let attempt = 1; attempt <= maxRetries; attempt++) {
     try {
       return await operation();
-    } catch (error: any) {
+    } catch (error: unknown) {
       lastError = error;
+      const errObj =
+        typeof error === "object" && error !== null
+          ? (error as { code?: unknown; message?: unknown })
+          : {};
+      const errMsg = typeof errObj.message === "string" ? errObj.message : "";
       const isTransient =
-        error?.code === "P1001" || // Can't reach database server
-        error?.code === "P1002" || // Database server timed out
-        error?.code === "P1008" || // Operations timed out
-        error?.code === "P1017" || // Server closed the connection
-        error?.message?.includes("ETIMEDOUT") ||
-        error?.message?.includes("ECONNRESET") ||
-        error?.message?.includes("connection closed");
+        errObj.code === "P1001" || // Can't reach database server
+        errObj.code === "P1002" || // Database server timed out
+        errObj.code === "P1008" || // Operations timed out
+        errObj.code === "P1017" || // Server closed the connection
+        errMsg.includes("ETIMEDOUT") ||
+        errMsg.includes("ECONNRESET") ||
+        errMsg.includes("connection closed");
 
       if (!isTransient || attempt === maxRetries) {
         throw error;
@@ -114,8 +119,8 @@ export async function checkDatabaseHealth(): Promise<{
 }> {
   const start = Date.now();
   try {
-    // Jalankan query ringan
-    await withDbRetry(() => prisma.$queryRawUnsafe("SELECT 1"), 2, 300);
+    // Jalankan query ringan terparameter
+    await withDbRetry(() => prisma.$queryRaw`SELECT 1`, 2, 300);
     const latencyMs = Date.now() - start;
     return {
       healthy: true,

@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
-import { prisma, withDbRetry, sanitizeDbError } from "@/lib/db";
-import { getSessionUser } from "@/lib/auth";
+import { apiErrorResponse } from "@/lib/api-error";
+import { recordAuditLog } from "@/lib/audit-log";
+import { requireUser } from "@/lib/auth-guard";
+import { prisma, withDbRetry } from "@/lib/db";
 import {
   updateDiagramInputSchema,
   renameDiagramInputSchema,
@@ -12,12 +14,20 @@ interface RouteParams {
   params: Promise<{ id: string }>;
 }
 
-/**
- * GET /api/flowchart/diagrams/[id]
- * Mengambil satu diagram lengkap beserta nodes, edges, dan viewport
- */
+function canMutateDiagram(
+  ownerUserId: string | null,
+  sessionUser: { id: string; role: string }
+): boolean {
+  if (sessionUser.role === "ADMIN") return true;
+  if (!ownerUserId) return true; // diagram tim legacy tanpa pemilik spesifik
+  return ownerUserId === sessionUser.id;
+}
+
 export async function GET(_request: Request, { params }: RouteParams) {
   try {
+    const auth = await requireUser();
+    if (auth.response) return auth.response;
+
     const { id } = await params;
 
     const diagram = await withDbRetry(async () => {
@@ -52,27 +62,17 @@ export async function GET(_request: Request, { params }: RouteParams) {
       },
     });
   } catch (error: unknown) {
-    console.error("GET /api/flowchart/diagrams/[id] error:", error);
-    return NextResponse.json(
-      {
-        success: false,
-        error: "Gagal mengambil data diagram dari database Supabase.",
-        details: sanitizeDbError(error),
-        isRetryable: true,
-      },
-      { status: 500 }
-    );
+    return apiErrorResponse("GET /api/flowchart/diagrams/[id]", error, "Gagal mengambil data diagram.");
   }
 }
 
-/**
- * PUT /api/flowchart/diagrams/[id]
- * Menyimpan pembaruan diagram (auto-save atau update data/nama)
- */
 export async function PUT(request: Request, { params }: RouteParams) {
   try {
+    const auth = await requireUser();
+    if (auth.response) return auth.response;
+
     const { id } = await params;
-    const json = await request.json();
+    const json = await request.json().catch(() => null);
 
     const parsed = updateDiagramInputSchema.safeParse(json);
     if (!parsed.success) {
@@ -87,7 +87,6 @@ export async function PUT(request: Request, { params }: RouteParams) {
 
     const { nama, deskripsi, nodes, edges, viewport } = parsed.data;
 
-    // Ambil diagram eksisting untuk merge data jika parsial
     const existing = await withDbRetry(async () => {
       return prisma.flowchartDiagram.findUnique({
         where: { id },
@@ -101,8 +100,14 @@ export async function PUT(request: Request, { params }: RouteParams) {
       );
     }
 
-    const currentData = deserializeDiagramData(existing.dataJson);
+    if (!canMutateDiagram(existing.userId, auth.user)) {
+      return NextResponse.json(
+        { success: false, error: "Anda tidak memiliki izin mengubah diagram milik pengguna lain." },
+        { status: 403 }
+      );
+    }
 
+    const currentData = deserializeDiagramData(existing.dataJson);
     const mergedData = {
       nodes: nodes !== undefined ? nodes : currentData.nodes,
       edges: edges !== undefined ? edges : currentData.edges,
@@ -136,26 +141,34 @@ export async function PUT(request: Request, { params }: RouteParams) {
       },
     });
   } catch (error: unknown) {
-    console.error("PUT /api/flowchart/diagrams/[id] error:", error);
-    return NextResponse.json(
-      {
-        success: false,
-        error: "Gagal menyimpan diagram ke database Supabase.",
-        details: sanitizeDbError(error),
-        isRetryable: true,
-      },
-      { status: 500 }
-    );
+    return apiErrorResponse("PUT /api/flowchart/diagrams/[id]", error, "Gagal menyimpan diagram.");
   }
 }
 
-/**
- * DELETE /api/flowchart/diagrams/[id]
- * Menghapus diagram dari database
- */
-export async function DELETE(_request: Request, { params }: RouteParams) {
+export async function DELETE(request: Request, { params }: RouteParams) {
   try {
+    const auth = await requireUser();
+    if (auth.response) return auth.response;
+
     const { id } = await params;
+
+    const existing = await prisma.flowchartDiagram.findUnique({
+      where: { id },
+      select: { id: true, userId: true },
+    });
+    if (!existing) {
+      return NextResponse.json(
+        { success: false, error: "Diagram tidak ditemukan." },
+        { status: 404 }
+      );
+    }
+
+    if (!canMutateDiagram(existing.userId, auth.user)) {
+      return NextResponse.json(
+        { success: false, error: "Anda tidak memiliki izin menghapus diagram milik pengguna lain." },
+        { status: 403 }
+      );
+    }
 
     await withDbRetry(async () => {
       return prisma.flowchartDiagram.delete({
@@ -163,40 +176,54 @@ export async function DELETE(_request: Request, { params }: RouteParams) {
       });
     });
 
+    await recordAuditLog({
+      user: auth.user,
+      action: "DELETE_FLOWCHART_DIAGRAM",
+      entity: "flowchart_diagram",
+      entityId: id,
+      request,
+    });
+
     return NextResponse.json({
       success: true,
       message: "Diagram berhasil dihapus.",
     });
   } catch (error: unknown) {
-    console.error("DELETE /api/flowchart/diagrams/[id] error:", error);
-    return NextResponse.json(
-      {
-        success: false,
-        error: "Gagal menghapus diagram dari database Supabase.",
-        details: sanitizeDbError(error),
-        isRetryable: true,
-      },
-      { status: 500 }
-    );
+    return apiErrorResponse("DELETE /api/flowchart/diagrams/[id]", error, "Gagal menghapus diagram.");
   }
 }
 
-/**
- * POST /api/flowchart/diagrams/[id]
- * Duplikasi diagram yang sudah ada
- */
 export async function POST(request: Request, { params }: RouteParams) {
   try {
+    const auth = await requireUser();
+    if (auth.response) return auth.response;
+
     const { id } = await params;
     const body = await request.json().catch(() => ({}));
 
-    // Cek apakah ada request rename spesifik
     if (body?.action === "rename") {
       const parsedRename = renameDiagramInputSchema.safeParse(body);
       if (!parsedRename.success) {
         return NextResponse.json(
           { success: false, error: parsedRename.error.issues[0]?.message },
           { status: 400 }
+        );
+      }
+
+      const existing = await prisma.flowchartDiagram.findUnique({
+        where: { id },
+        select: { id: true, userId: true },
+      });
+      if (!existing) {
+        return NextResponse.json(
+          { success: false, error: "Diagram tidak ditemukan." },
+          { status: 404 }
+        );
+      }
+      if (!canMutateDiagram(existing.userId, auth.user)) {
+        return NextResponse.json(
+          { success: false, error: "Anda tidak memiliki izin mengubah nama diagram milik pengguna lain." },
+          { status: 403 }
         );
       }
 
@@ -210,7 +237,6 @@ export async function POST(request: Request, { params }: RouteParams) {
       return NextResponse.json({ success: true, diagram: renamed });
     }
 
-    // Default POST: Duplikat diagram
     const source = await withDbRetry(async () => {
       return prisma.flowchartDiagram.findUnique({
         where: { id },
@@ -224,8 +250,11 @@ export async function POST(request: Request, { params }: RouteParams) {
       );
     }
 
-    const session = await getSessionUser();
-    const clonedName = body?.nama || `${source.nama} (Salinan)`;
+    const session = auth.user;
+    const clonedName =
+      typeof body?.nama === "string" && body.nama.trim()
+        ? body.nama.trim().slice(0, 300)
+        : `${source.nama} (Salinan)`;
 
     const duplicated = await withDbRetry(async () => {
       return prisma.flowchartDiagram.create({
@@ -233,8 +262,8 @@ export async function POST(request: Request, { params }: RouteParams) {
           nama: clonedName,
           deskripsi: source.deskripsi,
           dataJson: source.dataJson,
-          userId: session?.id || source.userId,
-          authorName: session?.nama || session?.username || source.authorName,
+          userId: session.id,
+          authorName: session.nama || session.username,
           nodeCount: source.nodeCount,
           edgeCount: source.edgeCount,
           projectId: source.projectId,
@@ -250,15 +279,6 @@ export async function POST(request: Request, { params }: RouteParams) {
       { status: 201 }
     );
   } catch (error: unknown) {
-    console.error("POST /api/flowchart/diagrams/[id] error:", error);
-    return NextResponse.json(
-      {
-        success: false,
-        error: "Gagal menduplikat diagram di database Supabase.",
-        details: sanitizeDbError(error),
-        isRetryable: true,
-      },
-      { status: 500 }
-    );
+    return apiErrorResponse("POST /api/flowchart/diagrams/[id]", error, "Gagal memproses aksi diagram.");
   }
 }

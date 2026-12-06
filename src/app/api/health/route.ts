@@ -1,25 +1,36 @@
 import { NextResponse } from "next/server";
+import { getSessionUser } from "@/lib/auth";
 import { checkDatabaseHealth } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const dbHealth = await checkDatabaseHealth();
+  const [dbHealth, session] = await Promise.all([
+    checkDatabaseHealth(),
+    getSessionUser().catch(() => null),
+  ]);
 
-  const responsePayload = {
-    status: dbHealth.healthy ? "ok" : "degraded",
-    timestamp: new Date().toISOString(),
-    uptimeSeconds: Math.floor(process.uptime()),
-    environment: process.env.NODE_ENV || "development",
-    database: {
-      connected: dbHealth.healthy,
-      provider: dbHealth.provider,
-      latencyMs: dbHealth.latencyMs,
-      ...(dbHealth.error ? { message: "Gagal terhubung ke database" } : {}),
+  if (!session || session.role !== "ADMIN") {
+    return NextResponse.json(
+      {
+        status: dbHealth.healthy ? "ok" : "degraded",
+        timestamp: new Date().toISOString(),
+      },
+      { status: dbHealth.healthy ? 200 : 503 }
+    );
+  }
+
+  return NextResponse.json(
+    {
+      status: dbHealth.healthy ? "ok" : "degraded",
+      timestamp: new Date().toISOString(),
+      uptimeSeconds: Math.floor(process.uptime()),
+      database: {
+        connected: dbHealth.healthy,
+        provider: dbHealth.provider,
+        latencyMs: dbHealth.latencyMs,
+      },
     },
-  };
-
-  return NextResponse.json(responsePayload, {
-    status: dbHealth.healthy ? 200 : 503,
-  });
+    { status: dbHealth.healthy ? 200 : 503 }
+  );
 }

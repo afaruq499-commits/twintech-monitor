@@ -1,6 +1,6 @@
 import { AppShell } from "@/components/AppShell";
 import { getAppSettings } from "@/lib/data-queries";
-import { getSessionUser } from "@/lib/auth";
+import { requirePageUser } from "@/lib/auth-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -9,10 +9,8 @@ export default async function AuthenticatedAppLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const [settings, currentUser] = await Promise.all([
-    getAppSettings(),
-    getSessionUser(),
-  ]);
+  const currentUser = await requirePageUser();
+  const settings = await getAppSettings();
 
   return (
     <AppShell

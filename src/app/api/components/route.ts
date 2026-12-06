@@ -1,4 +1,7 @@
 import { NextResponse } from "next/server";
+import { apiErrorResponse } from "@/lib/api-error";
+import { recordAuditLog } from "@/lib/audit-log";
+import { requireUser } from "@/lib/auth-guard";
 import { prisma } from "@/lib/db";
 import { fromIsoDateStr } from "@/lib/date-utils";
 import { syncAutoPanelLayoutForProject } from "@/lib/panel-layout-sync";
@@ -6,7 +9,10 @@ import { componentCreateSchema } from "@/lib/validation/schemas";
 
 export async function POST(request: Request) {
   try {
-    const body = await request.json();
+    const auth = await requireUser();
+    if (auth.response) return auth.response;
+
+    const body = await request.json().catch(() => null);
     const parsed = componentCreateSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
@@ -43,12 +49,16 @@ export async function POST(request: Request) {
       },
     });
     await syncAutoPanelLayoutForProject(prisma, d.projectId);
+    await recordAuditLog({
+      user: auth.user,
+      action: "CREATE_COMPONENT",
+      entity: "component",
+      entityId: created.id,
+      request,
+      metadata: { projectId: d.projectId, partType: d.partType },
+    });
     return NextResponse.json({ component: created }, { status: 201 });
   } catch (err) {
-    console.error("POST /api/components error:", err);
-    return NextResponse.json(
-      { error: "Gagal menambah komponen." },
-      { status: 500 }
-    );
+    return apiErrorResponse("POST /api/components", err, "Gagal menambah komponen.");
   }
 }

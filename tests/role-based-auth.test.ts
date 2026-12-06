@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import fs from "node:fs";
+import path from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
-  DEFAULT_USERS,
   isTaskAssignedToUser,
   SYSTEM_PICS,
   toSessionUser,
@@ -17,14 +18,28 @@ import {
   parseSessionToken,
 } from "../src/lib/auth";
 
+const CREDENTIALS_PATH = path.join(process.cwd(), "prisma", "user-credentials.json");
+let originalCredentialsSnapshot = "";
+
 describe("Sistem Otentikasi & Role Pengguna (Admin vs Member)", () => {
-  it("memiliki akun default Admin (Faruq) dan Member (Apip & Ijlal)", () => {
+  beforeAll(() => {
+    originalCredentialsSnapshot = fs.readFileSync(CREDENTIALS_PATH, "utf-8");
+  });
+
+  afterAll(() => {
+    if (originalCredentialsSnapshot) {
+      fs.writeFileSync(CREDENTIALS_PATH, originalCredentialsSnapshot, "utf-8");
+    }
+  });
+
+  it("memiliki akun default Admin (Faruq) dan Member (Apip & Ijlal) tanpa password plaintext", () => {
     const users = getAllUsers();
     expect(users.length).toBeGreaterThanOrEqual(3);
 
     const faruq = users.find((u) => u.username === "faruq");
     expect(faruq).toBeDefined();
     expect(faruq?.role).toBe("ADMIN");
+    expect(faruq?.passwordHashes.every((h) => h.startsWith("scrypt$"))).toBe(true);
 
     const apip = users.find((u) => u.username === "apip");
     expect(apip).toBeDefined();
@@ -40,14 +55,15 @@ describe("Sistem Otentikasi & Role Pengguna (Admin vs Member)", () => {
     expect(auth1).not.toBeNull();
     expect(auth1?.role).toBe("ADMIN");
 
-    // Login sebagai Admin dengan username 'admin'
+    // Login sebagai Admin dengan alias username 'admin'
     const auth2 = authenticateUser("admin", "admin123", "ADMIN");
     expect(auth2).not.toBeNull();
     expect(auth2?.role).toBe("ADMIN");
 
-    // Password salah
-    const authFail = authenticateUser("faruq", "wrongpass", "ADMIN");
-    expect(authFail).toBeNull();
+    // Password salah atau kosong harus ditolak
+    expect(authenticateUser("faruq", "wrongpass", "ADMIN")).toBeNull();
+    expect(authenticateUser("faruq", "", "ADMIN")).toBeNull();
+    expect(authenticateUser("", "faruq123", "ADMIN")).toBeNull();
   });
 
   it("dapat memverifikasi login Member dengan password yang sesuai", () => {
@@ -59,24 +75,40 @@ describe("Sistem Otentikasi & Role Pengguna (Admin vs Member)", () => {
     expect(ijlal).not.toBeNull();
     expect(ijlal?.role).toBe("MEMBER");
 
-    // Salah password
+    // Salah password atau salah role
     expect(authenticateUser("apip", "salah", "MEMBER")).toBeNull();
     expect(authenticateUser("ijlal", "salah", "MEMBER")).toBeNull();
+    expect(authenticateUser("apip", "apip123", "ADMIN")).toBeNull();
   });
 
-  it("dapat mengubah username dan password pengguna (updateSelfCredentials)", () => {
+  it("mewajibkan currentPassword dan minimal 8 karakter saat mengubah kredensial sendiri", () => {
     const apip = getUserByUsername("apip")!;
     expect(apip).toBeDefined();
 
-    // Coba ubah password dengan password saat ini yang salah -> harus gagal
+    // Tanpa currentPassword -> wajib ditolak!
+    const missingPassRes = updateSelfCredentials({
+      userId: apip.id,
+      newPassword: "apip_password_baru",
+    });
+    expect(missingPassRes.success).toBe(false);
+
+    // currentPassword salah -> wajib ditolak!
     const failRes = updateSelfCredentials({
       userId: apip.id,
       currentPassword: "password_salah",
-      newPassword: "apip_baru_123",
+      newPassword: "apip_password_baru",
     });
     expect(failRes.success).toBe(false);
 
-    // Ubah password dengan password saat ini yang benar -> harus berhasil
+    // Password baru < 8 karakter -> ditolak!
+    const shortRes = updateSelfCredentials({
+      userId: apip.id,
+      currentPassword: "apip123",
+      newPassword: "short",
+    });
+    expect(shortRes.success).toBe(false);
+
+    // currentPassword benar & password baru >= 8 karakter -> berhasil
     const successRes = updateSelfCredentials({
       userId: apip.id,
       currentPassword: "apip123",
@@ -84,19 +116,11 @@ describe("Sistem Otentikasi & Role Pengguna (Admin vs Member)", () => {
     });
     expect(successRes.success).toBe(true);
 
-    // Verifikasi bahwa password baru bisa dipakai login
     const loginNew = authenticateUser("apip", "apip_password_baru", "MEMBER");
     expect(loginNew).not.toBeNull();
-
-    // Kembalikan ke password awal agar test idempotent
-    updateSelfCredentials({
-      userId: apip.id,
-      currentPassword: "apip_password_baru",
-      newPassword: "apip123",
-    });
   });
 
-  it("Admin dapat mengatur/mereset password dan username anggota tim (updateTeamUserByAdmin)", () => {
+  it("Admin dapat mengatur/mereset password anggota tim (min 8 karakter)", () => {
     const ijlal = getUserByUsername("ijlal")!;
     expect(ijlal).toBeDefined();
 
@@ -108,12 +132,6 @@ describe("Sistem Otentikasi & Role Pengguna (Admin vs Member)", () => {
 
     const loginAfterReset = authenticateUser("ijlal", "ijlal_reset_admin", "MEMBER");
     expect(loginAfterReset).not.toBeNull();
-
-    // Kembalikan ke password default
-    updateTeamUserByAdmin({
-      targetUserId: ijlal.id,
-      newPassword: "ijlal123",
-    });
   });
 
   it("menyediakan SYSTEM_PICS untuk delegasi pengerjaan oleh Admin", () => {
@@ -133,7 +151,7 @@ describe("Sistem Otentikasi & Role Pengguna (Admin vs Member)", () => {
     expect(isTaskAssignedToUser("Dedi", "Apip")).toBe(false);
   });
 
-  it("membuat dan membaca kembali Session Token JWT dengan benar", async () => {
+  it("membuat dan membaca kembali Session Token JWT dengan benar tanpa fallback Admin", async () => {
     const apipUser = getUserByUsername("apip")!;
     const token = await createSessionToken(toSessionUser(apipUser));
     expect(typeof token).toBe("string");
@@ -142,5 +160,8 @@ describe("Sistem Otentikasi & Role Pengguna (Admin vs Member)", () => {
     expect(parsed).not.toBeNull();
     expect(parsed?.username).toBe("apip");
     expect(parsed?.role).toBe("MEMBER");
+
+    expect(await parseSessionToken("invalid.token.value")).toBeNull();
+    expect(await parseSessionToken(null)).toBeNull();
   });
 });

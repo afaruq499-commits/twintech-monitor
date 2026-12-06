@@ -1,4 +1,5 @@
 import { ScheduleCalendarClient } from "@/components/ScheduleCalendarClient";
+import { requirePageUser } from "@/lib/auth-guard";
 import type { ScheduleCellStatus, WorkType } from "@/lib/constants";
 import { todayIsoLocal, toIsoDateStr } from "@/lib/date-utils";
 import { prisma } from "@/lib/db";
@@ -7,6 +8,7 @@ import { findProposedDelays } from "@/lib/schedule";
 export const dynamic = "force-dynamic";
 
 export default async function ScheduleCalendarPage() {
+  await requirePageUser();
   const todayIso = todayIsoLocal();
 
   const lanes = await prisma.lane.findMany({

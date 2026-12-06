@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
-import { prisma, withDbRetry, sanitizeDbError } from "@/lib/db";
-import { getSessionUser } from "@/lib/auth";
+import { apiErrorResponse } from "@/lib/api-error";
+import { recordAuditLog } from "@/lib/audit-log";
+import { requireUser } from "@/lib/auth-guard";
+import { prisma, withDbRetry } from "@/lib/db";
 import {
   createDiagramInputSchema,
   serializeDiagramData,
@@ -137,6 +139,9 @@ const DEFAULT_STARTER_DATA: FlowchartDiagramData = {
  */
 export async function GET() {
   try {
+    const auth = await requireUser();
+    if (auth.response) return auth.response;
+
     const diagrams = await withDbRetry(async () => {
       return prisma.flowchartDiagram.findMany({
         select: {
@@ -162,24 +167,22 @@ export async function GET() {
       diagrams,
     });
   } catch (error: unknown) {
-    console.error("GET /api/flowchart/diagrams error:", error);
     const errMessage = error instanceof Error ? error.message : String(error);
     const isTableMissing =
       errMessage.includes("flowchart_diagrams") ||
       (error as { code?: string })?.code === "P2021";
-
-    return NextResponse.json(
-      {
-        success: false,
-        error: isTableMissing
-          ? "Tabel database 'flowchart_diagrams' belum dibuat di Supabase. Silakan jalankan migrasi database."
-          : "Gagal memuat daftar diagram dari database Supabase.",
-        details: sanitizeDbError(error),
-        isTableMissing,
-        isRetryable: true,
-      },
-      { status: isTableMissing ? 503 : 500 }
-    );
+    if (isTableMissing) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Tabel diagram belum tersedia di database.",
+          isTableMissing: true,
+          isRetryable: false,
+        },
+        { status: 503 }
+      );
+    }
+    return apiErrorResponse("GET /api/flowchart/diagrams", error, "Gagal memuat daftar diagram dari database.");
   }
 }
 
@@ -189,7 +192,10 @@ export async function GET() {
  */
 export async function POST(request: Request) {
   try {
-    const json = await request.json();
+    const auth = await requireUser();
+    if (auth.response) return auth.response;
+
+    const json = await request.json().catch(() => null);
     const parsed = createDiagramInputSchema.safeParse(json);
 
     if (!parsed.success) {
@@ -203,7 +209,7 @@ export async function POST(request: Request) {
     }
 
     const { nama, deskripsi, projectId, initialData } = parsed.data;
-    const session = await getSessionUser();
+    const session = auth.user;
 
     const diagramData = initialData || DEFAULT_STARTER_DATA;
     const dataJson = serializeDiagramData(diagramData);
@@ -214,13 +220,21 @@ export async function POST(request: Request) {
           nama,
           deskripsi: deskripsi || null,
           dataJson,
-          userId: session?.id || null,
-          authorName: session?.nama || session?.username || "Engineering Team",
+          userId: session.id,
+          authorName: session.nama || session.username,
           nodeCount: diagramData.nodes.length,
           edgeCount: diagramData.edges.length,
           projectId: projectId || null,
         },
       });
+    });
+
+    await recordAuditLog({
+      user: session,
+      action: "CREATE_FLOWCHART_DIAGRAM",
+      entity: "flowchart_diagram",
+      entityId: created.id,
+      request,
     });
 
     return NextResponse.json(
@@ -231,23 +245,6 @@ export async function POST(request: Request) {
       { status: 201 }
     );
   } catch (error: unknown) {
-    console.error("POST /api/flowchart/diagrams error:", error);
-    const errMessage = error instanceof Error ? error.message : String(error);
-    const isTableMissing =
-      errMessage.includes("flowchart_diagrams") ||
-      (error as { code?: string })?.code === "P2021";
-
-    return NextResponse.json(
-      {
-        success: false,
-        error: isTableMissing
-          ? "Tabel database 'flowchart_diagrams' belum dibuat di Supabase."
-          : "Gagal membuat diagram baru di database Supabase.",
-        details: sanitizeDbError(error),
-        isTableMissing,
-        isRetryable: true,
-      },
-      { status: isTableMissing ? 503 : 500 }
-    );
+    return apiErrorResponse("POST /api/flowchart/diagrams", error, "Gagal membuat diagram baru di database.");
   }
 }

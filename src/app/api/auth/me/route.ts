@@ -1,16 +1,17 @@
 import { NextResponse } from "next/server";
-import { getSessionUser } from "@/lib/auth";
+import { requireUser } from "@/lib/auth-guard";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
-    const user = await getSessionUser();
-    if (!user) {
-      return NextResponse.json({ authenticated: false, user: null }, { status: 401 });
-    }
-    return NextResponse.json({ authenticated: true, user });
+    const auth = await requireUser();
+    if (auth.response) return auth.response;
+    return NextResponse.json({ authenticated: true, user: auth.user });
   } catch {
-    return NextResponse.json({ error: "Gagal mengambil sesi pengguna." }, { status: 500 });
+    return NextResponse.json(
+      { error: "Gagal mengambil sesi pengguna." },
+      { status: 500 }
+    );
   }
 }

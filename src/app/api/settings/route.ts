@@ -1,10 +1,16 @@
 import { NextResponse } from "next/server";
+import { apiErrorResponse } from "@/lib/api-error";
+import { recordAuditLog } from "@/lib/audit-log";
+import { requireRole } from "@/lib/auth-guard";
 import { prisma } from "@/lib/db";
 import { settingSchema } from "@/lib/validation/schemas";
 
 export async function POST(request: Request) {
   try {
-    const body = await request.json();
+    const auth = await requireRole("ADMIN");
+    if (auth.response) return auth.response;
+
+    const body = await request.json().catch(() => null);
     const parsed = settingSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
@@ -37,12 +43,16 @@ export async function POST(request: Request) {
       },
     });
 
+    await recordAuditLog({
+      user: auth.user,
+      action: "UPDATE_SETTINGS",
+      entity: "setting",
+      entityId: "default",
+      request,
+    });
+
     return NextResponse.json({ setting: updated });
   } catch (err) {
-    console.error("POST /api/settings error:", err);
-    return NextResponse.json(
-      { error: "Gagal menyimpan pengaturan." },
-      { status: 500 }
-    );
+    return apiErrorResponse("POST /api/settings", err, "Gagal menyimpan pengaturan.");
   }
 }

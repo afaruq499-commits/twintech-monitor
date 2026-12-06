@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { requirePageUser } from "@/lib/auth-guard";
 import { type WorkType } from "@/lib/constants";
 import {
   TemplatesClient,
@@ -9,6 +10,7 @@ import {
 export const dynamic = "force-dynamic";
 
 export default async function TemplatePage() {
+  await requirePageUser();
   const [templates, lanes] = await Promise.all([
     prisma.workTemplate.findMany({
       include: {

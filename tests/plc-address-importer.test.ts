@@ -201,7 +201,15 @@ describe("PLC Address Excel & CSV Importer", () => {
         },
         options: {
           system: "MITSUBISHI_FX5U_OCTAL",
-        } as any,
+          startDi: 0,
+          startDo: 0,
+          startM: 0,
+          startD: 0,
+          startAiCh: 1,
+          startAoCh: 1,
+          cpuModel: "FX5U-80MT",
+          includeStandardPanelSignals: true,
+        },
       },
       {
         nama: "Test Proyek Mesin",
@@ -270,7 +278,15 @@ describe("PLC Address Excel & CSV Importer", () => {
         },
         options: {
           system: "MITSUBISHI_FX5U_OCTAL",
-        } as any,
+          startDi: 0,
+          startDo: 0,
+          startM: 0,
+          startD: 0,
+          startAiCh: 1,
+          startAoCh: 1,
+          cpuModel: "FX5U-80MT",
+          includeStandardPanelSignals: true,
+        },
       },
       {
         nama: "Mesin Otomasi",

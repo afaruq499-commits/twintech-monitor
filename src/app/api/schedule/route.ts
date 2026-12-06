@@ -1,4 +1,7 @@
 import { NextResponse } from "next/server";
+import { apiErrorResponse } from "@/lib/api-error";
+import { recordAuditLog } from "@/lib/audit-log";
+import { requireUser } from "@/lib/auth-guard";
 import { prisma } from "@/lib/db";
 import type {
   ComponentImportStatus,
@@ -16,7 +19,10 @@ import { scheduleCellUpsertSchema } from "@/lib/validation/schemas";
 
 export async function POST(request: Request) {
   try {
-    const body = await request.json();
+    const auth = await requireUser();
+    if (auth.response) return auth.response;
+
+    const body = await request.json().catch(() => null);
     const parsed = scheduleCellUpsertSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
@@ -310,6 +316,15 @@ export async function POST(request: Request) {
 
     await pushScheduleWorkItemsToJobdeskPlan([d.workItemId]).catch(() => {});
 
+    await recordAuditLog({
+      user: auth.user,
+      action: "UPSERT_SCHEDULE_CELL",
+      entity: "schedule_cell",
+      entityId: saved.id,
+      request,
+      metadata: { workItemId: d.workItemId, tanggal: d.tanggal, status: d.status },
+    });
+
     return NextResponse.json({
       ok: true,
       cell: {
@@ -325,16 +340,15 @@ export async function POST(request: Request) {
       warning: warning.hasWarning ? warning : null,
     });
   } catch (err) {
-    console.error("POST /api/schedule error:", err);
-    return NextResponse.json(
-      { error: "Gagal menyimpan sel jadwal." },
-      { status: 500 }
-    );
+    return apiErrorResponse("POST /api/schedule", err, "Gagal menyimpan sel jadwal.");
   }
 }
 
 export async function DELETE(request: Request) {
   try {
+    const auth = await requireUser();
+    if (auth.response) return auth.response;
+
     const { searchParams } = new URL(request.url);
     const workItemId = searchParams.get("workItemId");
     const subScopeId = searchParams.get("subScopeId");
@@ -479,12 +493,17 @@ export async function DELETE(request: Request) {
 
     await pushScheduleWorkItemsToJobdeskPlan([workItemId]).catch(() => {});
 
+    await recordAuditLog({
+      user: auth.user,
+      action: "DELETE_SCHEDULE_CELL",
+      entity: "schedule_cell",
+      entityId: workItemId,
+      request,
+      metadata: { tanggal },
+    });
+
     return NextResponse.json({ ok: true });
   } catch (err) {
-    console.error("DELETE /api/schedule error:", err);
-    return NextResponse.json(
-      { error: "Gagal menghapus jadwal." },
-      { status: 500 }
-    );
+    return apiErrorResponse("DELETE /api/schedule", err, "Gagal menghapus jadwal.");
   }
 }

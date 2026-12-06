@@ -1,5 +1,6 @@
 import ExcelJS from "exceljs";
 import { cellText } from "@/lib/excel/cells";
+import { MAX_EXCEL_ROWS } from "@/lib/file-security";
 import {
   SCHEDULE_CELL_STATUSES,
   type ScheduleCellStatus,
@@ -357,6 +358,10 @@ export async function parseScheduleWorkbookBuffer(
     let currentSsMasterRow = -1;
 
     let emptyCount = 0;
+
+    if (ws.rowCount > MAX_EXCEL_ROWS) {
+      throw new Error(`Jumlah baris sheet "${sheetName}" melebihi batas maksimal (${MAX_EXCEL_ROWS} baris).`);
+    }
 
     for (let r = dataStartRow; r <= ws.rowCount; r++) {
       const cNo = cellText(ws, r, 2);

@@ -2,7 +2,9 @@ import { NextResponse } from "next/server";
 import { readFile, stat } from "fs/promises";
 import path from "path";
 import os from "os";
+import { requireUser } from "@/lib/auth-guard";
 import { prisma } from "@/lib/db";
+import { isPathInsideDir } from "@/lib/file-security";
 
 export const dynamic = "force-dynamic";
 
@@ -31,16 +33,28 @@ export async function GET(
   context: { params: Promise<{ path: string[] }> }
 ) {
   try {
+    const auth = await requireUser();
+    if (auth.response) return auth.response;
+
     const { path: pathSegments } = await context.params;
     if (!pathSegments || pathSegments.length === 0) {
       return NextResponse.json({ error: "Path tidak ditemukan" }, { status: 404 });
     }
 
-    // Hindari directory traversal
-    const safeSegments = pathSegments.map((s) => s.replace(/\.\./g, ""));
-    let filePath = path.join(process.cwd(), "public", "uploads", ...safeSegments);
+    const safeSegments = pathSegments
+      .map((s) => path.basename(s))
+      .filter((s) => s && s !== "." && s !== "..");
+    if (safeSegments.length === 0) {
+      return NextResponse.json({ error: "Path tidak valid" }, { status: 400 });
+    }
 
-    // Cek apakah file ada di public/uploads
+    const publicRoot = path.join(process.cwd(), "public", "uploads");
+    const tmpRoot = path.join(os.tmpdir(), "uploads");
+    let filePath = path.join(publicRoot, ...safeSegments);
+    if (!isPathInsideDir(publicRoot, filePath)) {
+      return NextResponse.json({ error: "Path tidak valid" }, { status: 400 });
+    }
+
     let fileExists = false;
     try {
       const fileStat = await stat(filePath);
@@ -51,21 +65,21 @@ export async function GET(
       fileExists = false;
     }
 
-    // Jika tidak ditemukan di public/uploads (lingkungan serverless), cek di os.tmpdir()/uploads/...
     if (!fileExists) {
-      const tmpPath = path.join(os.tmpdir(), "uploads", ...safeSegments);
-      try {
-        const fileStat = await stat(tmpPath);
-        if (fileStat.isFile()) {
-          filePath = tmpPath;
-          fileExists = true;
+      const tmpPath = path.join(tmpRoot, ...safeSegments);
+      if (isPathInsideDir(tmpRoot, tmpPath)) {
+        try {
+          const fileStat = await stat(tmpPath);
+          if (fileStat.isFile()) {
+            filePath = tmpPath;
+            fileExists = true;
+          }
+        } catch {
+          fileExists = false;
         }
-      } catch {
-        fileExists = false;
       }
     }
 
-    // Fallback serverless: Jika berkas tidak ada di filesystem fisik, cari di database (Supabase)
     if (!fileExists) {
       try {
         const fileName = safeSegments[safeSegments.length - 1];
@@ -115,7 +129,8 @@ export async function GET(
                     "Content-Type": mimeType,
                     "Content-Length": dataBuffer.length.toString(),
                     "Content-Disposition": `attachment; filename="${encodeURIComponent(cleanDownloadName)}"`,
-                    "Cache-Control": "public, max-age=31536000, immutable",
+                    "X-Content-Type-Options": "nosniff",
+                    "Cache-Control": "private, max-age=3600",
                   },
                 });
               }
@@ -141,9 +156,10 @@ export async function GET(
     const url = new URL(req.url);
     const forceDownload = url.searchParams.get("download") === "1";
 
+    // SVG tidak disajikan inline untuk mencegah Stored XSS
     const isInlineViewable =
       !forceDownload &&
-      [".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg", ".pdf"].includes(ext);
+      [".png", ".jpg", ".jpeg", ".webp", ".gif", ".pdf"].includes(ext);
 
     const disposition = isInlineViewable
       ? `inline; filename="${encodeURIComponent(cleanDownloadName)}"`
@@ -155,7 +171,8 @@ export async function GET(
         "Content-Type": contentType,
         "Content-Length": buffer.length.toString(),
         "Content-Disposition": disposition,
-        "Cache-Control": "public, max-age=31536000, immutable",
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "private, max-age=3600",
       },
     });
   } catch (error) {

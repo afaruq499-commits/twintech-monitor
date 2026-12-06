@@ -1,4 +1,5 @@
 import { PriorityClient } from "@/components/PriorityClient";
+import { requirePageUser } from "@/lib/auth-guard";
 import type {
   ComponentImportStatus,
   ProjectPriority,
@@ -12,6 +13,7 @@ import { rankProjectPriorities } from "@/lib/priority/score";
 export const dynamic = "force-dynamic";
 
 export default async function PriorityPage() {
+  await requirePageUser();
   const todayIso = todayIsoLocal();
   const projects = await prisma.project.findMany({
     include: {

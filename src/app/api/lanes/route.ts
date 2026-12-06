@@ -1,11 +1,17 @@
 import { NextResponse } from "next/server";
+import { apiErrorResponse } from "@/lib/api-error";
+import { recordAuditLog } from "@/lib/audit-log";
+import { requireUser } from "@/lib/auth-guard";
 import { prisma } from "@/lib/db";
 import { addDaysIso, fromIsoDateStr, isTanggalMerah } from "@/lib/date-utils";
 import { laneSchema } from "@/lib/validation/schemas";
 
 export async function POST(request: Request) {
   try {
-    const body = await request.json();
+    const auth = await requireUser();
+    if (auth.response) return auth.response;
+
+    const body = await request.json().catch(() => null);
     const parsed = laneSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
@@ -48,12 +54,18 @@ export async function POST(request: Request) {
         customDatesJson,
       },
     });
+
+    await recordAuditLog({
+      user: auth.user,
+      action: "CREATE_LANE",
+      entity: "lane",
+      entityId: created.id,
+      request,
+      metadata: { projectId: d.projectId, nama: d.nama },
+    });
+
     return NextResponse.json({ lane: created }, { status: 201 });
   } catch (err) {
-    console.error("POST /api/lanes error:", err);
-    return NextResponse.json(
-      { error: "Gagal membuat lane baru." },
-      { status: 500 }
-    );
+    return apiErrorResponse("POST /api/lanes", err, "Gagal membuat lane baru.");
   }
 }

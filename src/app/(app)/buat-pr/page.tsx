@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { PrBuilderClient } from "@/components/PrBuilderClient";
+import { requirePageUser } from "@/lib/auth-guard";
 import { getCatalogComponents } from "@/lib/catalog-queries";
 import { getProjectsOverview } from "@/lib/data-queries";
 import { todayIsoLocal } from "@/lib/date-utils";
@@ -7,6 +8,7 @@ import { todayIsoLocal } from "@/lib/date-utils";
 export const dynamic = "force-dynamic";
 
 export default async function BuatPrPage() {
+  await requirePageUser();
   const [catalog, projects] = await Promise.all([
     getCatalogComponents(),
     getProjectsOverview(),

@@ -1,4 +1,7 @@
 import { NextResponse } from "next/server";
+import { apiErrorResponse } from "@/lib/api-error";
+import { recordAuditLog } from "@/lib/audit-log";
+import { requireUser } from "@/lib/auth-guard";
 import { filterExportablePrItems } from "@/lib/constants";
 import { todayIsoLocal, toIsoDateStr } from "@/lib/date-utils";
 import { prisma } from "@/lib/db";
@@ -9,10 +12,21 @@ import {
   type ExportPrHeaderInfo,
   type PrNoteCategory,
 } from "@/lib/export/pr-exporter";
+import { enforceRateLimit, RATE_LIMIT_PRESETS } from "@/lib/rate-limit";
 import { prExportPayloadSchema } from "@/lib/validation/schemas";
 
 export async function GET(request: Request) {
   try {
+    const auth = await requireUser();
+    if (auth.response) return auth.response;
+
+    const rateLimited = enforceRateLimit(
+      request,
+      RATE_LIMIT_PRESETS.EXPORT,
+      auth.user.id
+    );
+    if (rateLimited) return rateLimited;
+
     const { searchParams } = new URL(request.url);
     const projectId = searchParams.get("projectId");
     if (!projectId) {
@@ -145,26 +159,42 @@ export async function GET(request: Request) {
 
     const filename = buildPrExportFilename(project.nama, todayIsoLocal());
 
+    await recordAuditLog({
+      user: auth.user,
+      action: "EXPORT_PR",
+      entity: "project",
+      entityId: projectId,
+      request,
+      metadata: { itemsCount: exportableComponents.length },
+    });
+
     return new NextResponse(new Uint8Array(buffer), {
       status: 200,
       headers: {
         "Content-Type":
           "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         "Content-Disposition": `attachment; filename="${filename}"`,
+        "X-Content-Type-Options": "nosniff",
       },
     });
   } catch (err) {
-    console.error("GET /api/export/pr error:", err);
-    return NextResponse.json(
-      { error: "Gagal mengekspor dokumen Purchase Requisition ke Excel." },
-      { status: 500 }
-    );
+    return apiErrorResponse("GET /api/export/pr", err, "Gagal mengekspor dokumen Purchase Requisition ke Excel.");
   }
 }
 
 export async function POST(request: Request) {
   try {
-    const body = await request.json();
+    const auth = await requireUser();
+    if (auth.response) return auth.response;
+
+    const rateLimited = enforceRateLimit(
+      request,
+      RATE_LIMIT_PRESETS.EXPORT,
+      auth.user.id
+    );
+    if (rateLimited) return rateLimited;
+
+    const body = await request.json().catch(() => null);
     const parsed = prExportPayloadSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
@@ -213,19 +243,24 @@ export async function POST(request: Request) {
       d.header?.tanggalPr || todayIsoLocal()
     );
 
+    await recordAuditLog({
+      user: auth.user,
+      action: "EXPORT_PR",
+      entity: "pr_export",
+      request,
+      metadata: { itemsCount: exportableItems.length },
+    });
+
     return new NextResponse(new Uint8Array(buffer), {
       status: 200,
       headers: {
         "Content-Type":
           "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         "Content-Disposition": `attachment; filename="${filename}"`,
+        "X-Content-Type-Options": "nosniff",
       },
     });
   } catch (err) {
-    console.error("POST /api/export/pr error:", err);
-    return NextResponse.json(
-      { error: "Gagal membuat file Excel Purchase Requisition." },
-      { status: 500 }
-    );
+    return apiErrorResponse("POST /api/export/pr", err, "Gagal membuat file Excel Purchase Requisition.");
   }
 }

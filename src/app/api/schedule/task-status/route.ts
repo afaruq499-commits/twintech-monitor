@@ -1,45 +1,38 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
+import { apiErrorResponse } from "@/lib/api-error";
+import { recordAuditLog } from "@/lib/audit-log";
+import { requireUser } from "@/lib/auth-guard";
+import { SCHEDULE_CELL_STATUSES } from "@/lib/constants";
 import { prisma } from "@/lib/db";
-import { getSessionUser } from "@/lib/auth";
-import type { ScheduleCellStatus } from "@/lib/constants";
 import { fromIsoDateStr } from "@/lib/date-utils";
 import { pushScheduleWorkItemsToJobdeskPlan } from "@/lib/jobdesk-server";
 
+const taskStatusSchema = z.object({
+  cellId: z.string().trim().max(80).optional().nullable(),
+  workItemId: z.string().trim().max(80).optional().nullable(),
+  tanggal: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().nullable(),
+  subScopeId: z.string().trim().max(80).optional().nullable(),
+  status: z.enum(SCHEDULE_CELL_STATUSES),
+  catatan: z.string().trim().max(1000).optional().nullable(),
+});
+
 export async function POST(request: Request) {
   try {
-    const session = await getSessionUser();
-    if (!session) {
+    const auth = await requireUser();
+    if (auth.response) return auth.response;
+
+    const body = await request.json().catch(() => null);
+    const parsed = taskStatusSchema.safeParse(body);
+    if (!parsed.success) {
       return NextResponse.json(
-        { error: "Sesi telah berakhir. Silakan login kembali." },
-        { status: 401 }
-      );
-    }
-
-    const body = await request.json();
-    const {
-      cellId,
-      workItemId,
-      tanggal,
-      subScopeId,
-      status,
-      catatan,
-    } = body;
-
-    const validStatuses: ScheduleCellStatus[] = [
-      "TARGET",
-      "ON_PROGRESS",
-      "DONE",
-      "DELAY",
-    ];
-
-    if (!validStatuses.includes(status)) {
-      return NextResponse.json(
-        { error: "Status pengerjaan tidak valid." },
+        { error: "Status atau parameter pekerjaan tidak valid." },
         { status: 400 }
       );
     }
 
-    // Update by cellId jika tersedia
+    const { cellId, workItemId, tanggal, subScopeId, status, catatan } = parsed.data;
+
     if (cellId) {
       const updated = await prisma.scheduleCell.update({
         where: { id: cellId },
@@ -50,13 +43,18 @@ export async function POST(request: Request) {
         },
       });
 
-      await pushScheduleWorkItemsToJobdeskPlan([updated.workItemId]).catch(
-        () => {}
-      );
+      await pushScheduleWorkItemsToJobdeskPlan([updated.workItemId]).catch(() => {});
+      await recordAuditLog({
+        user: auth.user,
+        action: "UPDATE_TASK_STATUS",
+        entity: "schedule_cell",
+        entityId: cellId,
+        request,
+        metadata: { status },
+      });
       return NextResponse.json({ ok: true, cell: updated });
     }
 
-    // Jika cellId tidak ada, update berdasarkan (workItemId, tanggal, subScopeId)
     if (!workItemId || !tanggal) {
       return NextResponse.json(
         { error: "Parameter workItemId dan tanggal diperlukan." },
@@ -72,7 +70,6 @@ export async function POST(request: Request) {
       );
     }
 
-    // Cari sel yang cocok
     const matchingCells = await prisma.scheduleCell.findMany({
       where: {
         workItemId,
@@ -82,7 +79,6 @@ export async function POST(request: Request) {
     });
 
     if (matchingCells.length === 0) {
-      // Buat sel baru jika belum ada
       const created = await prisma.scheduleCell.create({
         data: {
           workItemId,
@@ -93,10 +89,18 @@ export async function POST(request: Request) {
           delayDikonfirmasi: status === "DONE" || status === "DELAY",
         },
       });
+      await pushScheduleWorkItemsToJobdeskPlan([workItemId]).catch(() => {});
+      await recordAuditLog({
+        user: auth.user,
+        action: "UPDATE_TASK_STATUS",
+        entity: "schedule_cell",
+        entityId: created.id,
+        request,
+        metadata: { workItemId, status },
+      });
       return NextResponse.json({ ok: true, cell: created });
     }
 
-    // Update semua sel yang cocok dalam grup sub-scope
     await prisma.scheduleCell.updateMany({
       where: {
         workItemId,
@@ -111,13 +115,17 @@ export async function POST(request: Request) {
     });
 
     await pushScheduleWorkItemsToJobdeskPlan([workItemId]).catch(() => {});
+    await recordAuditLog({
+      user: auth.user,
+      action: "UPDATE_TASK_STATUS",
+      entity: "schedule_cell",
+      entityId: workItemId,
+      request,
+      metadata: { tanggal, status, count: matchingCells.length },
+    });
 
     return NextResponse.json({ ok: true, updatedCount: matchingCells.length });
   } catch (err) {
-    console.error("POST /api/schedule/task-status error:", err);
-    return NextResponse.json(
-      { error: "Gagal memperbarui status pekerjaan." },
-      { status: 500 }
-    );
+    return apiErrorResponse("POST /api/schedule/task-status", err, "Gagal memperbarui status pekerjaan.");
   }
 }

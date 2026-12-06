@@ -1,5 +1,8 @@
 import { NextResponse } from "next/server";
-import { getSessionUser } from "@/lib/auth";
+import { z } from "zod";
+import { apiErrorResponse } from "@/lib/api-error";
+import { recordAuditLog } from "@/lib/audit-log";
+import { requireUser } from "@/lib/auth-guard";
 import { prisma } from "@/lib/db";
 import {
   jobdeskPlanDataSchema,
@@ -10,25 +13,33 @@ import {
   syncJobdeskPlanBackToSchedule,
 } from "@/lib/jobdesk-server";
 
+const jobdeskPatchSchema = z.object({
+  entryId: z.string().trim().min(1, "Parameter entryId wajib diisi.").max(120),
+  pic: z.string().trim().max(120).optional().default(""),
+  done: z.boolean(),
+});
+
 export async function GET(request: Request) {
   try {
+    const auth = await requireUser();
+    if (auth.response) return auth.response;
+
     const syncParam = new URL(request.url).searchParams.get("sync");
     const bundle = await loadSyncedJobdeskBundle({
       forceSyncFromSchedule: syncParam === "1",
     });
     return NextResponse.json(bundle);
   } catch (err) {
-    console.error("GET /api/jobdesk-plan error:", err);
-    return NextResponse.json(
-      { error: "Gagal memuat data pembagian jobdesk." },
-      { status: 500 }
-    );
+    return apiErrorResponse("GET /api/jobdesk-plan", err, "Gagal memuat data pembagian jobdesk.");
   }
 }
 
 export async function PUT(request: Request) {
   try {
-    const body = await request.json();
+    const auth = await requireUser();
+    if (auth.response) return auth.response;
+
+    const body = await request.json().catch(() => null);
     const candidate = body?.plan ?? body;
     const parsed = jobdeskPlanDataSchema.safeParse(candidate);
     if (!parsed.success) {
@@ -42,7 +53,7 @@ export async function PUT(request: Request) {
       );
     }
 
-    const sessionUser = await getSessionUser();
+    const sessionUser = auth.user;
     const d = parsed.data;
     const serialized = JSON.stringify(d);
 
@@ -51,23 +62,31 @@ export async function PUT(request: Request) {
       update: {
         judul: d.title,
         dataJson: serialized,
-        updatedByName: sessionUser?.nama ?? null,
+        updatedByName: sessionUser.nama ?? null,
       },
       create: {
         id: "default",
         judul: d.title,
         dataJson: serialized,
-        updatedByName: sessionUser?.nama ?? null,
+        updatedByName: sessionUser.nama ?? null,
       },
     });
 
-    // Sinkronkan balik pekerjaan yang terhubung dengan WorkItem ke Schedule Proyek
     const syncedWorkItemsCount = await syncJobdeskPlanBackToSchedule(d).catch(
       (syncErr) => {
         console.error("syncJobdeskPlanBackToSchedule warning:", syncErr);
         return 0;
       }
     );
+
+    await recordAuditLog({
+      user: sessionUser,
+      action: "SAVE_JOBDESK_PLAN",
+      entity: "jobdesk_plan",
+      entityId: "default",
+      request,
+      metadata: { syncedWorkItemsCount },
+    });
 
     return NextResponse.json({
       plan: d,
@@ -76,27 +95,29 @@ export async function PUT(request: Request) {
       syncedWorkItemsCount,
     });
   } catch (err) {
-    console.error("PUT /api/jobdesk-plan error:", err);
-    return NextResponse.json(
-      { error: "Gagal menyimpan pembagian jobdesk." },
-      { status: 500 }
-    );
+    return apiErrorResponse("PUT /api/jobdesk-plan", err, "Gagal menyimpan pembagian jobdesk.");
   }
 }
 
 export async function PATCH(request: Request) {
   try {
-    const body = await request.json();
-    const entryId = typeof body?.entryId === "string" ? body.entryId : "";
-    const pic = typeof body?.pic === "string" ? body.pic : "";
-    const done = Boolean(body?.done);
+    const auth = await requireUser();
+    if (auth.response) return auth.response;
 
-    if (!entryId) {
+    const body = await request.json().catch(() => null);
+    const parsed = jobdeskPatchSchema.safeParse(body);
+    if (!parsed.success) {
       return NextResponse.json(
-        { error: "Parameter entryId wajib diisi." },
+        {
+          error:
+            parsed.error.issues[0]?.message ??
+            "Parameter update jobdesk tidak valid.",
+        },
         { status: 400 }
       );
     }
+
+    const { entryId, pic, done } = parsed.data;
 
     const existing = await prisma.jobdeskPlan.findUnique({
       where: { id: "default" },
@@ -133,23 +154,27 @@ export async function PATCH(request: Request) {
       );
     }
 
-    const sessionUser = await getSessionUser();
     await prisma.jobdeskPlan.update({
       where: { id: "default" },
       data: {
         dataJson: JSON.stringify(plan),
-        updatedByName: sessionUser?.nama ?? existing.updatedByName,
+        updatedByName: auth.user.nama ?? existing.updatedByName,
       },
     });
 
     await syncJobdeskPlanBackToSchedule(plan).catch(() => {});
 
+    await recordAuditLog({
+      user: auth.user,
+      action: "TOGGLE_JOBDESK_TASK",
+      entity: "jobdesk_plan",
+      entityId: entryId,
+      request,
+      metadata: { pic, done },
+    });
+
     return NextResponse.json({ ok: true, entryId, done });
   } catch (err) {
-    console.error("PATCH /api/jobdesk-plan error:", err);
-    return NextResponse.json(
-      { error: "Gagal memperbarui status tugas pembagian jobdesk." },
-      { status: 500 }
-    );
+    return apiErrorResponse("PATCH /api/jobdesk-plan", err, "Gagal memperbarui status tugas pembagian jobdesk.");
   }
 }

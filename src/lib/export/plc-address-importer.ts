@@ -1,6 +1,7 @@
 import { Readable } from "stream";
 import ExcelJS from "exceljs";
 import { cellText } from "@/lib/excel/cells";
+import { MAX_EXCEL_ROWS } from "@/lib/file-security";
 import type {
   PlcAddressEntry,
   PlcAddressKind,
@@ -207,6 +208,9 @@ export async function parsePlcAddressWorkbook(
   let detectedSystem: PlcAddressingSystem | undefined;
 
   for (const ws of targetSheets) {
+    if (ws.rowCount > MAX_EXCEL_ROWS) {
+      throw new Error(`Jumlah baris lembar kerja melebihi batas maksimal (${MAX_EXCEL_ROWS} baris).`);
+    }
     let headerRowIndex = -1;
     const colMap: ColumnMapping = {};
 

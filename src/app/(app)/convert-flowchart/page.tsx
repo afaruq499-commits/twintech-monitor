@@ -1,6 +1,9 @@
 import { Metadata } from "next";
+import { requirePageUser } from "@/lib/auth-guard";
 import { prisma } from "@/lib/db";
 import { FlowchartStudioClient } from "@/components/FlowchartStudioClient";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Studio & Editor Flowchart Mesin | PT Twintech Precision",
@@ -13,6 +16,7 @@ export default async function ConvertFlowchartPage({
 }: {
   searchParams?: Promise<{ projectId?: string }>;
 }) {
+  await requirePageUser();
   const resolvedParams = searchParams ? await searchParams : {};
   const initialProjectId = resolvedParams.projectId || "";
 

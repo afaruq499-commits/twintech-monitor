@@ -1,45 +1,69 @@
 import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
-import { DEFAULT_USERS, SessionUser, toSessionUser, UserRole } from "./users";
+import { SessionUser, UserRole } from "./users";
 
 export type { SessionUser, UserRole };
 export const SESSION_COOKIE_NAME = "pm_session";
+export const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 30; // 30 hari
 
-function getSecretKey(): Uint8Array {
-  const secret =
-    process.env.SESSION_SECRET ||
-    "project-monitor-twintech-fallback-secret-key-2026";
-  return new TextEncoder().encode(secret);
+const globalForAuth = globalThis as unknown as {
+  __pmEphemeralSecret?: Uint8Array;
+};
+
+function getEphemeralDevSecret(): Uint8Array {
+  if (!globalForAuth.__pmEphemeralSecret) {
+    const bytes = new Uint8Array(32);
+    globalThis.crypto.getRandomValues(bytes);
+    globalForAuth.__pmEphemeralSecret = bytes;
+  }
+  return globalForAuth.__pmEphemeralSecret;
 }
 
-export function verifyPassword(
-  inputPassword: string,
-  username?: string,
-  role?: UserRole
-): boolean {
-  const expected = process.env.APP_PASSWORD || "twintech2026";
-  if (inputPassword === expected) return true;
+function getSecretKey(): Uint8Array {
+  const configured = (
+    process.env.SESSION_SECRET ||
+    process.env.JWT_SECRET ||
+    ""
+  ).trim();
 
-  return DEFAULT_USERS.some((u) => {
-    if (username && u.username.toLowerCase() !== username.toLowerCase()) return false;
-    if (role && u.role !== role) return false;
-    return u.allowedPasswords.includes(inputPassword);
-  });
+  if (configured.length >= 32) {
+    return new TextEncoder().encode(configured);
+  }
+
+  const isProdRuntime =
+    process.env.NODE_ENV === "production" &&
+    process.env.NEXT_PHASE !== "phase-production-build";
+
+  if (isProdRuntime) {
+    throw new Error(
+      "SESSION_SECRET wajib dikonfigurasi minimal 32 karakter pada environment produksi."
+    );
+  }
+
+  return getEphemeralDevSecret();
+}
+
+export function getSessionCookieOptions(maxAge = SESSION_MAX_AGE_SECONDS) {
+  return {
+    httpOnly: true,
+    sameSite: "lax" as const,
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge,
+  };
 }
 
 export async function createSessionToken(
-  user?: SessionUser | null
+  user: SessionUser
 ): Promise<string> {
-  const sessionUser = user || toSessionUser(DEFAULT_USERS[0]);
-
   return new SignJWT({
-    sub: sessionUser.id,
-    username: sessionUser.username,
-    nama: sessionUser.nama,
-    role: sessionUser.role,
-    jabatan: sessionUser.jabatan,
-    avatarText: sessionUser.avatarText,
-    warna: sessionUser.warna,
+    sub: user.id,
+    username: user.username,
+    nama: user.nama,
+    role: user.role,
+    jabatan: user.jabatan,
+    avatarText: user.avatarText,
+    warna: user.warna,
     authenticated: true,
   })
     .setProtectedHeader({ alg: "HS256" })
@@ -51,13 +75,8 @@ export async function createSessionToken(
 export async function verifySessionToken(
   token: string | undefined | null
 ): Promise<boolean> {
-  if (!token) return false;
-  try {
-    const { payload } = await jwtVerify(token, getSecretKey());
-    return payload.authenticated === true;
-  } catch {
-    return false;
-  }
+  const parsed = await parseSessionToken(token);
+  return parsed !== null;
 }
 
 export async function parseSessionToken(
@@ -65,36 +84,56 @@ export async function parseSessionToken(
 ): Promise<SessionUser | null> {
   if (!token) return null;
   try {
-    const { payload } = await jwtVerify(token, getSecretKey());
+    const { payload } = await jwtVerify(token, getSecretKey(), {
+      algorithms: ["HS256"],
+    });
     if (payload.authenticated !== true) return null;
-
-    if (payload.username && typeof payload.username === "string") {
-      return {
-        id: (payload.sub as string) || "user-session",
-        username: payload.username,
-        nama: (payload.nama as string) || payload.username,
-        role: ((payload.role as string) === "ADMIN" ? "ADMIN" : "MEMBER") as UserRole,
-        jabatan: (payload.jabatan as string) || "Tim Engineering",
-        avatarText: (payload.avatarText as string) || payload.username.slice(0, 2).toUpperCase(),
-        warna: (payload.warna as string) || "#F05232",
-      };
+    if (
+      typeof payload.sub !== "string" ||
+      !payload.sub.trim() ||
+      typeof payload.username !== "string" ||
+      !payload.username.trim()
+    ) {
+      return null;
     }
 
-    // Default fallback untuk token legacy
-    return toSessionUser(DEFAULT_USERS[0]);
+    const role: UserRole =
+      payload.role === "ADMIN"
+        ? "ADMIN"
+        : payload.role === "MEMBER"
+          ? "MEMBER"
+          : "MEMBER";
+
+    return {
+      id: payload.sub,
+      username: payload.username,
+      nama: (typeof payload.nama === "string" && payload.nama) || payload.username,
+      role,
+      jabatan:
+        (typeof payload.jabatan === "string" && payload.jabatan) ||
+        "Tim Engineering",
+      avatarText:
+        (typeof payload.avatarText === "string" && payload.avatarText) ||
+        payload.username.slice(0, 2).toUpperCase(),
+      warna:
+        (typeof payload.warna === "string" && payload.warna) || "#F05232",
+    };
   } catch {
     return null;
   }
 }
 
 export async function getSessionUser(): Promise<SessionUser | null> {
-  const cookieStore = await cookies();
-  const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
-  return parseSessionToken(token);
+  try {
+    const cookieStore = await cookies();
+    const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+    return parseSessionToken(token);
+  } catch {
+    return null;
+  }
 }
 
 export async function isAuthenticated(): Promise<boolean> {
-  const cookieStore = await cookies();
-  const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
-  return verifySessionToken(token);
+  const user = await getSessionUser();
+  return user !== null;
 }

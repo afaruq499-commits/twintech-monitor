@@ -1,4 +1,7 @@
 import { NextResponse } from "next/server";
+import { apiErrorResponse } from "@/lib/api-error";
+import { recordAuditLog } from "@/lib/audit-log";
+import { requireUser } from "@/lib/auth-guard";
 import type { ComponentImportStatus, PurchaseStatus } from "@/lib/constants";
 import { fromIsoDateStr, todayIsoLocal, toIsoDateStr } from "@/lib/date-utils";
 import { prisma } from "@/lib/db";
@@ -20,6 +23,9 @@ function makeMatchKey(partType: string, partName: string): string {
 
 export async function GET(request: Request) {
   try {
+    const auth = await requireUser();
+    if (auth.response) return auth.response;
+
     const { searchParams } = new URL(request.url);
     const projectId = searchParams.get("projectId");
     if (!projectId) {
@@ -95,17 +101,16 @@ export async function GET(request: Request) {
       })),
     });
   } catch (err) {
-    console.error("GET /api/pr/save-web error:", err);
-    return NextResponse.json(
-      { error: "Gagal memuat daftar komponen PR proyek." },
-      { status: 500 }
-    );
+    return apiErrorResponse("GET /api/pr/save-web", err, "Gagal memuat daftar komponen PR proyek.");
   }
 }
 
 export async function POST(request: Request) {
   try {
-    const body = await request.json();
+    const auth = await requireUser();
+    if (auth.response) return auth.response;
+
+    const body = await request.json().catch(() => null);
     const parsed = prWebSaveSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
@@ -402,24 +407,17 @@ export async function POST(request: Request) {
       console.warn("Auto-sync panel layout non-critical warning:", layoutErr);
     }
 
+    await recordAuditLog({
+      user: auth.user,
+      action: "SAVE_PR_WEB",
+      entity: "pr_import",
+      entityId: result.projectId,
+      request,
+      metadata: result.summary,
+    });
+
     return NextResponse.json(result);
   } catch (err) {
-    console.error("POST /api/pr/save-web error:", err);
-    let errorMsg = "Gagal menyimpan daftar komponen PR.";
-    if (err instanceof Error) {
-      if (
-        err.message.includes("Transaction already closed") ||
-        err.message.includes("timeout")
-      ) {
-        errorMsg =
-          "Waktu penyimpanan ke database habis karena latensi server cloud. Silakan coba klik simpan sekali lagi.";
-      } else {
-        errorMsg = err.message;
-      }
-    }
-    return NextResponse.json(
-      { error: errorMsg },
-      { status: 500 }
-    );
+    return apiErrorResponse("POST /api/pr/save-web", err, "Gagal menyimpan daftar komponen PR.");
   }
 }

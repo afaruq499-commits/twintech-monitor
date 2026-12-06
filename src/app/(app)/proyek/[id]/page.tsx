@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ProjectDetailClient } from "@/components/ProjectDetailClient";
 import { getProjectDetail } from "@/lib/data-queries";
-import { getSessionUser } from "@/lib/auth";
+import { requirePageUser } from "@/lib/auth-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -11,11 +11,9 @@ export default async function ProjectDetailPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
+  const sessionUser = await requirePageUser();
   const { id } = await params;
-  const [project, sessionUser] = await Promise.all([
-    getProjectDetail(id),
-    getSessionUser(),
-  ]);
+  const project = await getProjectDetail(id);
   if (!project) notFound();
 
   return (

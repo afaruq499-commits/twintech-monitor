@@ -5,6 +5,7 @@ import {
   type ScheduleCellStatus,
 } from "@/lib/constants";
 import { addDaysIso, formatTanggalId, isTanggalMerah } from "@/lib/date-utils";
+import { sanitizeSpreadsheetText } from "@/lib/file-security";
 
 export interface ExportTaskDetail {
   urutan: number;
@@ -335,20 +336,21 @@ export async function buildScheduleWorkbook(
           const metaParts: string[] = [];
           if (wi.pic) metaParts.push(`PIC: ${wi.pic}`);
           if (wi.deadline) metaParts.push(`Deadline: ${formatTanggalId(wi.deadline, false)}`);
-          cDesc.value =
+          cDesc.value = sanitizeSpreadsheetText(
             metaParts.length > 0
               ? `${wi.judul}\n(${metaParts.join(" • ")})`
-              : wi.judul;
+              : wi.judul
+          );
           cDesc.font = { name: "Calibri", size: 14, bold: true };
           cDesc.alignment = { horizontal: "left", vertical: "middle", wrapText: true };
 
           const cSub = ws.getCell(currentRow, 4);
-          cSub.value = ss.judul;
+          cSub.value = sanitizeSpreadsheetText(ss.judul);
           cSub.font = { name: "Calibri", size: 14, bold: false };
           cSub.alignment = { horizontal: "left", vertical: "middle", wrapText: true };
 
           const cDet = ws.getCell(currentRow, 5);
-          cDet.value = det.teks;
+          cDet.value = sanitizeSpreadsheetText(det.teks);
           cDet.font = { name: "Calibri", size: 14, bold: false };
           cDet.alignment = { horizontal: "left", vertical: "middle", wrapText: true };
 

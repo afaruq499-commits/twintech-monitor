@@ -300,3 +300,37 @@ model JobdeskPlan {
 
   @@map("jobdesk_plans")
 }
+
+model AppUser {
+  id                 String   @id @db.VarChar(64)
+  username           String   @unique @db.VarChar(80)
+  nama               String   @db.VarChar(150)
+  role               String   @default("MEMBER") @db.VarChar(20)
+  jabatan            String   @db.VarChar(200)
+  avatarText         String   @map("avatar_text") @db.VarChar(10)
+  warna              String   @default("#0284c7") @db.VarChar(20)
+  passwordHashesJson String   @map("password_hashes_json") @db.Text
+  isActive           Boolean  @default(true) @map("is_active")
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+
+  @@map("app_users")
+}
+
+model AuditLog {
+  id            String   @id @default(cuid())
+  actorId       String?  @map("actor_id") @db.VarChar(80)
+  actorUsername String?  @map("actor_username") @db.VarChar(80)
+  actorRole     String?  @map("actor_role") @db.VarChar(20)
+  action        String   @db.VarChar(100)
+  entity        String   @db.VarChar(100)
+  entityId      String?  @map("entity_id") @db.VarChar(120)
+  ipAddress     String?  @map("ip_address") @db.VarChar(64)
+  metadataJson  String?  @map("metadata_json") @db.Text
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  @@index([actorId])
+  @@index([entity, entityId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}

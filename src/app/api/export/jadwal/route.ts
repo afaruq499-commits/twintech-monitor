@@ -1,4 +1,7 @@
 import { NextResponse } from "next/server";
+import { apiErrorResponse } from "@/lib/api-error";
+import { recordAuditLog } from "@/lib/audit-log";
+import { requireUser } from "@/lib/auth-guard";
 import { prisma } from "@/lib/db";
 import type { ScheduleCellStatus } from "@/lib/constants";
 import { toIsoDateStr } from "@/lib/date-utils";
@@ -7,9 +10,20 @@ import {
   exportScheduleToBuffer,
   type ExportLaneInput,
 } from "@/lib/export/schedule-exporter";
+import { enforceRateLimit, RATE_LIMIT_PRESETS } from "@/lib/rate-limit";
 
 export async function GET(request: Request) {
   try {
+    const auth = await requireUser();
+    if (auth.response) return auth.response;
+
+    const rateLimited = enforceRateLimit(
+      request,
+      RATE_LIMIT_PRESETS.EXPORT,
+      auth.user.id
+    );
+    if (rateLimited) return rateLimited;
+
     const { searchParams } = new URL(request.url);
     const laneId = searchParams.get("laneId");
     const projectId = searchParams.get("projectId");
@@ -109,19 +123,25 @@ export async function GET(request: Request) {
         : `Rencana_Jadwal_Kerja_Semua_Lane`;
     const safeFilename = `${filenameBase.replace(/[^a-zA-Z0-9_-]+/g, "_")}.xlsx`;
 
+    await recordAuditLog({
+      user: auth.user,
+      action: "EXPORT_JADWAL",
+      entity: "lane",
+      entityId: laneId ?? projectId ?? "all",
+      request,
+      metadata: { lanesCount: lanes.length },
+    });
+
     return new NextResponse(new Uint8Array(buffer), {
       status: 200,
       headers: {
         "Content-Type":
           "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         "Content-Disposition": `attachment; filename="${safeFilename}"`,
+        "X-Content-Type-Options": "nosniff",
       },
     });
   } catch (err) {
-    console.error("GET /api/export/jadwal error:", err);
-    return NextResponse.json(
-      { error: "Gagal mengekspor jadwal ke Excel." },
-      { status: 500 }
-    );
+    return apiErrorResponse("GET /api/export/jadwal", err, "Gagal mengekspor jadwal ke Excel.");
   }
 }

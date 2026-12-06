@@ -1,4 +1,7 @@
 import { NextResponse } from "next/server";
+import { apiErrorResponse } from "@/lib/api-error";
+import { recordAuditLog } from "@/lib/audit-log";
+import { requireUser } from "@/lib/auth-guard";
 import { prisma } from "@/lib/db";
 import { fromIsoDateStr } from "@/lib/date-utils";
 import { syncAutoPanelLayoutForProject } from "@/lib/panel-layout-sync";
@@ -6,7 +9,10 @@ import { bulkComponentUpdateSchema } from "@/lib/validation/schemas";
 
 export async function POST(request: Request) {
   try {
-    const body = await request.json();
+    const auth = await requireUser();
+    if (auth.response) return auth.response;
+
+    const body = await request.json().catch(() => null);
     const parsed = bulkComponentUpdateSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
@@ -42,12 +48,16 @@ export async function POST(request: Request) {
       }
     }
 
+    await recordAuditLog({
+      user: auth.user,
+      action: "BULK_UPDATE_COMPONENTS",
+      entity: "component",
+      request,
+      metadata: { count: updated.count },
+    });
+
     return NextResponse.json({ count: updated.count });
   } catch (err) {
-    console.error("POST /api/components/bulk error:", err);
-    return NextResponse.json(
-      { error: "Gagal menjalankan bulk update komponen." },
-      { status: 500 }
-    );
+    return apiErrorResponse("POST /api/components/bulk", err, "Gagal menjalankan bulk update komponen.");
   }
 }

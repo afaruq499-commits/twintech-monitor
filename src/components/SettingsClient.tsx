@@ -662,7 +662,7 @@ export function SettingsClient({
                   type={selfShowPassword ? "text" : "password"}
                   value={selfNewPassword}
                   onChange={(e) => setSelfNewPassword(e.target.value)}
-                  placeholder="Password baru (min. 4 karakter)..."
+                  placeholder="Password baru (min. 8 karakter)..."
                   className="w-full pl-9 pr-3.5 py-2 rounded-xl border border-slate-300 dark:border-white/10 text-sm bg-white dark:bg-[#12141a] text-slate-900 dark:text-white"
                 />
               </div>

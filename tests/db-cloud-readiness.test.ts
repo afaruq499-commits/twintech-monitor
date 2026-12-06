@@ -71,7 +71,7 @@ describe("Cloud Database Readiness & Retry Mechanism", () => {
     const transientOperation = async () => {
       callCount++;
       if (callCount < 3) {
-        const err: any = new Error("Can't reach database server at localhost:5432");
+        const err = new Error("Can't reach database server at localhost:5432") as Error & { code: string };
         err.code = "P1001";
         throw err;
       }
@@ -87,7 +87,7 @@ describe("Cloud Database Readiness & Retry Mechanism", () => {
     let callCount = 0;
     const fatalOperation = async () => {
       callCount++;
-      const err: any = new Error("Table 'non_existent_table' does not exist");
+      const err = new Error("Table 'non_existent_table' does not exist") as Error & { code: string };
       err.code = "P2021"; // Non-transient
       throw err;
     };

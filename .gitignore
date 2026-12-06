@@ -47,4 +47,10 @@ cookie.txt
 scratch*
 public/uploads/
 
+# local SQL Server backup tool secrets & runtime artifacts
+local-backup/.env
+local-backup/logs/
+local-backup/backups/
+local-backup/*.bak
+
 

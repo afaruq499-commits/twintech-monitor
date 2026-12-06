@@ -1,11 +1,31 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
+import { apiErrorResponse } from "@/lib/api-error";
+import { requireUser } from "@/lib/auth-guard";
 import { prisma } from "@/lib/db";
+
+const workItemReorderSchema = z.object({
+  laneId: z.string().trim().max(80).optional(),
+  orderedIds: z.array(z.string().trim().min(1).max(80)).max(300).optional(),
+  workItemId: z.string().trim().max(80).optional(),
+  newUrutan: z.number().int().min(1).max(500).optional(),
+});
 
 export async function POST(request: Request) {
   try {
-    const body = await request.json();
-    const { laneId, orderedIds, workItemId, newUrutan } = body;
+    const auth = await requireUser();
+    if (auth.response) return auth.response;
 
+    const body = await request.json().catch(() => null);
+    const parsed = workItemReorderSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: "Data pengurutan pekerjaan tidak valid." },
+        { status: 400 }
+      );
+    }
+
+    const { laneId, orderedIds, workItemId, newUrutan } = parsed.data;
     let finalOrderedIds: string[] = [];
 
     if (Array.isArray(orderedIds) && orderedIds.length > 0) {
@@ -44,10 +64,6 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ ok: true, orderedIds: finalOrderedIds });
   } catch (err) {
-    console.error("POST /api/work-items/reorder error:", err);
-    return NextResponse.json(
-      { error: "Gagal menyimpan urutan pekerjaan." },
-      { status: 500 }
-    );
+    return apiErrorResponse("POST /api/work-items/reorder", err, "Gagal menyimpan urutan pekerjaan.");
   }
 }

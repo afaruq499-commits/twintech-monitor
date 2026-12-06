@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import ExcelJS from "exceljs";
+import { sanitizeSpreadsheetText } from "@/lib/file-security";
 import {
   countWorkingDaysInRange,
   formatDayShortLabel,
@@ -452,7 +453,9 @@ export async function exportJobdeskPlanToExcelBuffer(
         const prefix = span.entry.done ? "✓ " : "";
         const urgentBadge = span.entry.urgent ? " [URGENT]" : "";
 
-        cell.value = `${prefix}${span.entry.title}${urgentBadge}`;
+        cell.value = sanitizeSpreadsheetText(
+          `${prefix}${span.entry.title}${urgentBadge}`
+        );
         cell.font = {
           name: "Calibri",
           size: 10,
@@ -632,7 +635,10 @@ export async function exportJobdeskPlanToExcelBuffer(
 
       cols.forEach((col, cIdx) => {
         const cell = row.getCell(cIdx + 1);
-        cell.value = col.value;
+        cell.value =
+          typeof col.value === "string"
+            ? sanitizeSpreadsheetText(col.value)
+            : col.value;
         cell.font = {
           name: "Calibri",
           size: 10,
@@ -696,7 +702,9 @@ export async function exportJobdeskPlanToExcelBuffer(
       const theme =
         CATEGORY_EXCEL_THEME[sub.category] ?? CATEGORY_EXCEL_THEME.HMI;
       const cell = row.getCell(2);
-      cell.value = `${idx + 1}. ${sub.title}${sub.done ? " (Selesai)" : ""}`;
+      cell.value = sanitizeSpreadsheetText(
+        `${idx + 1}. ${sub.title}${sub.done ? " (Selesai)" : ""}`
+      );
       cell.font = {
         name: "Calibri",
         size: 10,

@@ -6,6 +6,7 @@ import {
   type PurchaseStatus,
 } from "@/lib/constants";
 import { formatTanggalId } from "@/lib/date-utils";
+import { sanitizeSpreadsheetText } from "@/lib/file-security";
 
 export interface ExportComponentItem {
   noPr: string | null;
@@ -119,19 +120,19 @@ export async function exportComponentsToBuffer(
     const row = ws.getRow(rowIdx++);
     row.height = 20;
     const values = [
-      c.noPr ?? "-",
-      c.kelompok,
-      c.partType,
-      c.partName,
-      c.supplier ?? "-",
+      sanitizeSpreadsheetText(c.noPr ?? "-"),
+      sanitizeSpreadsheetText(c.kelompok),
+      sanitizeSpreadsheetText(c.partType),
+      sanitizeSpreadsheetText(c.partName),
+      sanitizeSpreadsheetText(c.supplier ?? "-"),
       c.qty,
-      c.unit ?? "-",
+      sanitizeSpreadsheetText(c.unit ?? "-"),
       PURCHASE_STATUS_LABELS[c.statusPembelian],
       c.estimasiTiba ? formatTanggalId(c.estimasiTiba, false) : "-",
       c.hargaSatuan ?? null,
       c.total ?? null,
-      c.catatanPr ?? "",
-      c.catatan ?? "",
+      sanitizeSpreadsheetText(c.catatanPr ?? ""),
+      sanitizeSpreadsheetText(c.catatan ?? ""),
     ];
     values.forEach((v, idx) => {
       const cell = row.getCell(idx + 1);

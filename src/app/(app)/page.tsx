@@ -1,14 +1,12 @@
 import { DashboardClient } from "@/components/DashboardClient";
 import { getDashboardSummary } from "@/lib/data-queries";
-import { getSessionUser } from "@/lib/auth";
+import { requirePageUser } from "@/lib/auth-guard";
 
 export const dynamic = "force-dynamic";
 
 export default async function DashboardPage() {
-  const [data, currentUser] = await Promise.all([
-    getDashboardSummary(),
-    getSessionUser(),
-  ]);
+  const currentUser = await requirePageUser();
+  const data = await getDashboardSummary();
 
   return (
     <DashboardClient

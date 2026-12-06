@@ -1,4 +1,5 @@
 import { MachineLearningClient } from "@/components/MachineLearningClient";
+import { requirePageUser } from "@/lib/auth-guard";
 import { getCatalogComponents } from "@/lib/catalog-queries";
 import {
   getHistoricalMlSamples,
@@ -12,6 +13,7 @@ export default async function MachineLearningPage({
 }: {
   searchParams?: Promise<{ projectId?: string }>;
 }) {
+  await requirePageUser();
   const resolvedSearch = searchParams ? await searchParams : undefined;
   const [catalog, projects, historicalSamples] = await Promise.all([
     getCatalogComponents(),

@@ -1,19 +1,43 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
+import { apiErrorResponse } from "@/lib/api-error";
+import { recordAuditLog } from "@/lib/audit-log";
+import { requireUser } from "@/lib/auth-guard";
 import { prisma } from "@/lib/db";
+
+const priorityReorderSchema = z.object({
+  reset: z.boolean().optional(),
+  orderedIds: z.array(z.string().trim().min(1).max(80)).max(500).optional(),
+});
 
 export async function POST(request: Request) {
   try {
-    const body = await request.json();
-    if (body?.reset === true) {
+    const auth = await requireUser();
+    if (auth.response) return auth.response;
+
+    const body = await request.json().catch(() => null);
+    const parsed = priorityReorderSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.issues[0]?.message ?? "Data urutan prioritas tidak valid." },
+        { status: 400 }
+      );
+    }
+
+    if (parsed.data.reset === true) {
       await prisma.project.updateMany({
         data: { urutanManual: null },
+      });
+      await recordAuditLog({
+        user: auth.user,
+        action: "RESET_PRIORITY_ORDER",
+        entity: "project",
+        request,
       });
       return NextResponse.json({ ok: true, reset: true });
     }
 
-    const orderedIds: string[] = Array.isArray(body?.orderedIds)
-      ? body.orderedIds
-      : [];
+    const orderedIds = parsed.data.orderedIds ?? [];
     if (orderedIds.length === 0) {
       return NextResponse.json(
         { error: "Daftar urutan proyek kosong." },
@@ -30,12 +54,16 @@ export async function POST(request: Request) {
       )
     );
 
+    await recordAuditLog({
+      user: auth.user,
+      action: "REORDER_PRIORITY",
+      entity: "project",
+      request,
+      metadata: { count: orderedIds.length },
+    });
+
     return NextResponse.json({ ok: true });
   } catch (err) {
-    console.error("POST /api/priority/reorder error:", err);
-    return NextResponse.json(
-      { error: "Gagal menyimpan urutan prioritas manual." },
-      { status: 500 }
-    );
+    return apiErrorResponse("POST /api/priority/reorder", err, "Gagal menyimpan urutan prioritas manual.");
   }
 }

@@ -1,4 +1,7 @@
 import { NextResponse } from "next/server";
+import { apiErrorResponse } from "@/lib/api-error";
+import { recordAuditLog } from "@/lib/audit-log";
+import { requireUser } from "@/lib/auth-guard";
 import { prisma } from "@/lib/db";
 import { fromIsoDateStr, toIsoDateStr } from "@/lib/date-utils";
 import {
@@ -12,7 +15,10 @@ import { prImportCommitSchema } from "@/lib/validation/schemas";
 
 export async function POST(request: Request) {
   try {
-    const body = await request.json();
+    const auth = await requireUser();
+    if (auth.response) return auth.response;
+
+    const body = await request.json().catch(() => null);
     const parsed = prImportCommitSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
@@ -277,24 +283,21 @@ export async function POST(request: Request) {
       console.warn("Auto-sync panel layout non-critical warning:", layoutErr);
     }
 
+    await recordAuditLog({
+      user: auth.user,
+      action: "COMMIT_IMPORT_PR",
+      entity: "pr_import",
+      entityId: result.projectId,
+      request,
+      metadata: result.summary,
+    });
+
     return NextResponse.json(result);
   } catch (err) {
-    console.error("POST /api/pr/commit error:", err);
-    let errorMsg = "Gagal menyimpan hasil import PR ke database.";
-    if (err instanceof Error) {
-      if (
-        err.message.includes("Transaction already closed") ||
-        err.message.includes("timeout")
-      ) {
-        errorMsg =
-          "Waktu penyimpanan ke database habis karena kendala latensi server cloud. Silakan coba klik simpan sekali lagi.";
-      } else {
-        errorMsg = err.message;
-      }
-    }
-    return NextResponse.json(
-      { error: errorMsg },
-      { status: 500 }
+    return apiErrorResponse(
+      "POST /api/pr/commit",
+      err,
+      "Gagal menyimpan hasil import PR ke database."
     );
   }
 }

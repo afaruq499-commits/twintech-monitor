@@ -1,10 +1,12 @@
 import { Suspense } from "react";
 import { ScheduleImportClient } from "@/components/ScheduleImportClient";
+import { requirePageUser } from "@/lib/auth-guard";
 import { getProjectsOverview } from "@/lib/data-queries";
 
 export const dynamic = "force-dynamic";
 
 export default async function ScheduleImportPage() {
+  await requirePageUser();
   const projects = await getProjectsOverview();
 
   return (

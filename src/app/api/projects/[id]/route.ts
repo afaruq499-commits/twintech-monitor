@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
+import { apiErrorResponse } from "@/lib/api-error";
+import { recordAuditLog } from "@/lib/audit-log";
+import { requireRole, requireUser } from "@/lib/auth-guard";
 import { prisma } from "@/lib/db";
 import { fromIsoDateStr } from "@/lib/date-utils";
 import { projectSchema } from "@/lib/validation/schemas";
-import { getSessionUser } from "@/lib/auth";
 import {
   ADMIN_MANUAL_CHECKLIST_KEYS,
   parseFileChecklistJson,
@@ -13,8 +15,11 @@ export async function PATCH(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
+    const auth = await requireUser();
+    if (auth.response) return auth.response;
+
     const { id } = await context.params;
-    const body = await request.json();
+    const body = await request.json().catch(() => null);
     const parsed = projectSchema.partial().safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
@@ -26,8 +31,7 @@ export async function PATCH(
 
     let finalFileChecklistJson = d.fileChecklistJson;
     if (d.fileChecklistJson !== undefined) {
-      const session = await getSessionUser();
-      const isAdmin = session?.role === "ADMIN";
+      const isAdmin = auth.user.role === "ADMIN";
       if (!isAdmin) {
         // Non-admin (Member) tidak dapat mengubah status berkas khusus Admin
         const existing = await prisma.project.findUnique({
@@ -114,21 +118,28 @@ export async function PATCH(
       },
     });
 
+    await recordAuditLog({
+      user: auth.user,
+      action: "UPDATE_PROJECT",
+      entity: "project",
+      entityId: id,
+      request,
+    });
+
     return NextResponse.json({ project: updated });
   } catch (err) {
-    console.error("PATCH /api/projects/[id] error:", err);
-    return NextResponse.json(
-      { error: "Gagal memperbarui proyek." },
-      { status: 500 }
-    );
+    return apiErrorResponse("PATCH /api/projects/[id]", err, "Gagal memperbarui proyek.");
   }
 }
 
 export async function DELETE(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
   try {
+    const auth = await requireRole("ADMIN");
+    if (auth.response) return auth.response;
+
     const { id } = await context.params;
     // Hapus WorkItemComponent lebih dulu karena NoAction FK pada Component di SQL Server
     await prisma.$transaction([
@@ -137,12 +148,17 @@ export async function DELETE(
       }),
       prisma.project.delete({ where: { id } }),
     ]);
+
+    await recordAuditLog({
+      user: auth.user,
+      action: "DELETE_PROJECT",
+      entity: "project",
+      entityId: id,
+      request,
+    });
+
     return NextResponse.json({ ok: true });
   } catch (err) {
-    console.error("DELETE /api/projects/[id] error:", err);
-    return NextResponse.json(
-      { error: "Gagal menghapus proyek." },
-      { status: 500 }
-    );
+    return apiErrorResponse("DELETE /api/projects/[id]", err, "Gagal menghapus proyek.");
   }
 }

@@ -1,17 +1,29 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
+import { apiErrorResponse } from "@/lib/api-error";
+import { recordAuditLog } from "@/lib/audit-log";
+import { requireUser } from "@/lib/auth-guard";
 import { prisma } from "@/lib/db";
 import { fromIsoDateStr } from "@/lib/date-utils";
 import { laneSchema } from "@/lib/validation/schemas";
 import { pushLaneWorkItemsToJobdeskPlan } from "@/lib/jobdesk-server";
+
+const lanePatchSchema = laneSchema.partial().extend({
+  oldDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  newDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+});
 
 export async function PATCH(
   request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
   try {
+    const auth = await requireUser();
+    if (auth.response) return auth.response;
+
     const { id } = await context.params;
-    const body = await request.json();
-    const parsed = laneSchema.partial().safeParse(body);
+    const body = await request.json().catch(() => null);
+    const parsed = lanePatchSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
         { error: parsed.error.issues[0]?.message ?? "Data lane tidak valid" },
@@ -20,11 +32,9 @@ export async function PATCH(
     }
     const d = parsed.data;
 
-    // Jika terjadi pergeseran tanggal spesifik untuk hari tertentu (oldDate -> newDate),
-    // pindahkan seluruh sel jadwal yang terpasang pada lane ini ke tanggal baru
-    if (body.oldDate && body.newDate && body.oldDate !== body.newDate) {
-      const oldDt = fromIsoDateStr(body.oldDate);
-      const newDt = fromIsoDateStr(body.newDate);
+    if (d.oldDate && d.newDate && d.oldDate !== d.newDate) {
+      const oldDt = fromIsoDateStr(d.oldDate);
+      const newDt = fromIsoDateStr(d.newDate);
       if (oldDt && newDt) {
         await prisma.scheduleCell.updateMany({
           where: {
@@ -58,29 +68,41 @@ export async function PATCH(
     });
     await pushLaneWorkItemsToJobdeskPlan(id).catch(() => {});
 
+    await recordAuditLog({
+      user: auth.user,
+      action: "UPDATE_LANE",
+      entity: "lane",
+      entityId: id,
+      request,
+    });
+
     return NextResponse.json({ lane: updated });
   } catch (err) {
-    console.error("PATCH /api/lanes/[id] error:", err);
-    return NextResponse.json(
-      { error: "Gagal memperbarui lane." },
-      { status: 500 }
-    );
+    return apiErrorResponse("PATCH /api/lanes/[id]", err, "Gagal memperbarui lane.");
   }
 }
 
 export async function DELETE(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
   try {
+    const auth = await requireUser();
+    if (auth.response) return auth.response;
+
     const { id } = await context.params;
     await prisma.lane.delete({ where: { id } });
+
+    await recordAuditLog({
+      user: auth.user,
+      action: "DELETE_LANE",
+      entity: "lane",
+      entityId: id,
+      request,
+    });
+
     return NextResponse.json({ ok: true });
   } catch (err) {
-    console.error("DELETE /api/lanes/[id] error:", err);
-    return NextResponse.json(
-      { error: "Gagal menghapus lane." },
-      { status: 500 }
-    );
+    return apiErrorResponse("DELETE /api/lanes/[id]", err, "Gagal menghapus lane.");
   }
 }

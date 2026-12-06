@@ -2,6 +2,13 @@ import { NextResponse } from "next/server";
 import { writeFile, mkdir } from "fs/promises";
 import path from "path";
 import os from "os";
+import { apiErrorResponse } from "@/lib/api-error";
+import { requireUser } from "@/lib/auth-guard";
+import {
+  MAX_IMAGE_UPLOAD_BYTES,
+  validateGeneralUpload,
+} from "@/lib/file-security";
+import { enforceRateLimit, RATE_LIMIT_PRESETS } from "@/lib/rate-limit";
 import {
   callGeminiVisionMulti,
   runLocalOcr,
@@ -19,6 +26,16 @@ export const dynamic = "force-dynamic";
 
 export async function POST(req: Request) {
   try {
+    const auth = await requireUser();
+    if (auth.response) return auth.response;
+
+    const rateLimited = enforceRateLimit(
+      req,
+      RATE_LIMIT_PRESETS.UPLOAD_IMPORT,
+      auth.user.id
+    );
+    if (rateLimited) return rateLimited;
+
     const formData = await req.formData();
     let uploadedFiles = formData.getAll("files") as File[];
     if (uploadedFiles.length === 0) {
@@ -89,7 +106,7 @@ export async function POST(req: Request) {
         );
       }
 
-      if (file.size > 25 * 1024 * 1024) {
+      if (file.size > MAX_IMAGE_UPLOAD_BYTES) {
         return NextResponse.json(
           { error: `Berkas "${file.name}" terlalu besar (maksimal 25MB per gambar).` },
           { status: 400 }
@@ -98,10 +115,16 @@ export async function POST(req: Request) {
 
       const bytes = await file.arrayBuffer();
       const buffer = Buffer.from(bytes);
+      const originalName = file.name || `flowchart_${i + 1}.png`;
+      const imgValidation = validateGeneralUpload(originalName, buffer, {
+        imageOnly: true,
+        maxBytes: MAX_IMAGE_UPLOAD_BYTES,
+      });
+      if (!imgValidation.ok) {
+        return NextResponse.json({ error: imgValidation.error }, { status: 400 });
+      }
       const base64Data = buffer.toString("base64");
       const mimeType = file.type || "image/png";
-
-      const originalName = file.name || `flowchart_${i + 1}.png`;
       fileNames.push(originalName);
 
       const ext = path.extname(originalName).toLowerCase() || ".png";
@@ -247,15 +270,6 @@ export async function POST(req: Request) {
       svgDataUrl: stitched.svgDataUrl,
     });
   } catch (error) {
-    console.error("Gagal memproses gambar ke flowchart:", error);
-    return NextResponse.json(
-      {
-        error:
-          error instanceof Error
-            ? error.message
-            : "Terjadi kesalahan internal saat memproses gambar flowchart.",
-      },
-      { status: 500 }
-    );
+    return apiErrorResponse("POST /api/flowchart/convert-image", error, "Terjadi kesalahan internal saat memproses gambar flowchart.");
   }
 }

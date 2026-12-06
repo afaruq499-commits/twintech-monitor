@@ -1,23 +1,32 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
+import { apiErrorResponse } from "@/lib/api-error";
+import { recordAuditLog } from "@/lib/audit-log";
+import { requireUser } from "@/lib/auth-guard";
 import { prisma } from "@/lib/db";
+
+const applyTemplateSchema = z.object({
+  laneId: z.string().trim().min(1, "Pilih lane tujuan.").max(80),
+  templateId: z.string().trim().min(1, "Pilih template pekerjaan.").max(80),
+  judul: z.string().trim().max(400).optional().nullable(),
+});
 
 export async function POST(request: Request) {
   try {
-    const body = await request.json();
-    const laneId = typeof body?.laneId === "string" ? body.laneId : "";
-    const templateId =
-      typeof body?.templateId === "string" ? body.templateId : "";
-    const customJudul =
-      typeof body?.judul === "string" && body.judul.trim()
-        ? body.judul.trim()
-        : null;
+    const auth = await requireUser();
+    if (auth.response) return auth.response;
 
-    if (!laneId || !templateId) {
+    const body = await request.json().catch(() => null);
+    const parsed = applyTemplateSchema.safeParse(body);
+    if (!parsed.success) {
       return NextResponse.json(
-        { error: "Pilih lane dan template pekerjaan." },
+        { error: parsed.error.issues[0]?.message ?? "Pilih lane dan template pekerjaan." },
         { status: 400 }
       );
     }
+
+    const { laneId, templateId } = parsed.data;
+    const customJudul = parsed.data.judul ? parsed.data.judul.trim() : null;
 
     const tpl = await prisma.workTemplate.findUnique({
       where: { id: templateId },
@@ -61,12 +70,17 @@ export async function POST(request: Request) {
       },
     });
 
+    await recordAuditLog({
+      user: auth.user,
+      action: "APPLY_TEMPLATE",
+      entity: "work_item",
+      entityId: created.id,
+      request,
+      metadata: { laneId, templateId },
+    });
+
     return NextResponse.json({ workItem: created }, { status: 201 });
   } catch (err) {
-    console.error("POST /api/templates/apply error:", err);
-    return NextResponse.json(
-      { error: "Gagal menerapkan template ke lane." },
-      { status: 500 }
-    );
+    return apiErrorResponse("POST /api/templates/apply", err, "Gagal menerapkan template ke lane.");
   }
 }

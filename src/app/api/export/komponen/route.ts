@@ -1,4 +1,7 @@
 import { NextResponse } from "next/server";
+import { apiErrorResponse } from "@/lib/api-error";
+import { recordAuditLog } from "@/lib/audit-log";
+import { requireUser } from "@/lib/auth-guard";
 import { prisma } from "@/lib/db";
 import {
   PR_STATUS_LABELS,
@@ -8,9 +11,20 @@ import {
 } from "@/lib/constants";
 import { toIsoDateStr } from "@/lib/date-utils";
 import { exportComponentsToBuffer } from "@/lib/export/component-exporter";
+import { enforceRateLimit, RATE_LIMIT_PRESETS } from "@/lib/rate-limit";
 
 export async function GET(request: Request) {
   try {
+    const auth = await requireUser();
+    if (auth.response) return auth.response;
+
+    const rateLimited = enforceRateLimit(
+      request,
+      RATE_LIMIT_PRESETS.EXPORT,
+      auth.user.id
+    );
+    if (rateLimited) return rateLimited;
+
     const { searchParams } = new URL(request.url);
     const projectId = searchParams.get("projectId");
     if (!projectId) {
@@ -66,19 +80,25 @@ export async function GET(request: Request) {
 
     const safeFilename = `Komponen_${(project.kode || project.nama).replace(/[^a-zA-Z0-9_-]+/g, "_")}.xlsx`;
 
+    await recordAuditLog({
+      user: auth.user,
+      action: "EXPORT_KOMPONEN",
+      entity: "project",
+      entityId: projectId,
+      request,
+      metadata: { count: project.components.length },
+    });
+
     return new NextResponse(new Uint8Array(buffer), {
       status: 200,
       headers: {
         "Content-Type":
           "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         "Content-Disposition": `attachment; filename="${safeFilename}"`,
+        "X-Content-Type-Options": "nosniff",
       },
     });
   } catch (err) {
-    console.error("GET /api/export/komponen error:", err);
-    return NextResponse.json(
-      { error: "Gagal mengekspor daftar komponen ke Excel." },
-      { status: 500 }
-    );
+    return apiErrorResponse("GET /api/export/komponen", err, "Gagal mengekspor daftar komponen ke Excel.");
   }
 }

@@ -1,25 +1,38 @@
 import { NextResponse } from "next/server";
+import { apiErrorResponse } from "@/lib/api-error";
+import { recordAuditLog } from "@/lib/audit-log";
+import { requireUser } from "@/lib/auth-guard";
 import { prisma } from "@/lib/db";
 import { workTemplateSchema } from "@/lib/validation/schemas";
 
 export async function GET() {
-  const templates = await prisma.workTemplate.findMany({
-    include: {
-      subScopes: {
-        orderBy: { urutan: "asc" },
-        include: {
-          details: { orderBy: { urutan: "asc" } },
+  try {
+    const auth = await requireUser();
+    if (auth.response) return auth.response;
+
+    const templates = await prisma.workTemplate.findMany({
+      include: {
+        subScopes: {
+          orderBy: { urutan: "asc" },
+          include: {
+            details: { orderBy: { urutan: "asc" } },
+          },
         },
       },
-    },
-    orderBy: { createdAt: "desc" },
-  });
-  return NextResponse.json({ templates });
+      orderBy: { createdAt: "desc" },
+    });
+    return NextResponse.json({ templates });
+  } catch (err) {
+    return apiErrorResponse("GET /api/templates", err, "Gagal memuat template pekerjaan.");
+  }
 }
 
 export async function POST(request: Request) {
   try {
-    const body = await request.json();
+    const auth = await requireUser();
+    if (auth.response) return auth.response;
+
+    const body = await request.json().catch(() => null);
     const parsed = workTemplateSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
@@ -48,12 +61,17 @@ export async function POST(request: Request) {
         },
       },
     });
+
+    await recordAuditLog({
+      user: auth.user,
+      action: "CREATE_TEMPLATE",
+      entity: "work_template",
+      entityId: created.id,
+      request,
+    });
+
     return NextResponse.json({ template: created }, { status: 201 });
   } catch (err) {
-    console.error("POST /api/templates error:", err);
-    return NextResponse.json(
-      { error: "Gagal menyimpan template pekerjaan." },
-      { status: 500 }
-    );
+    return apiErrorResponse("POST /api/templates", err, "Gagal menyimpan template pekerjaan.");
   }
 }

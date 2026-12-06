@@ -1,9 +1,11 @@
 import { JobdeskPlannerClient } from "@/components/JobdeskPlannerClient";
+import { requirePageUser } from "@/lib/auth-guard";
 import { loadSyncedJobdeskBundle } from "@/lib/jobdesk-server";
 
 export const dynamic = "force-dynamic";
 
 export default async function JobdeskPage() {
+  await requirePageUser();
   const bundle = await loadSyncedJobdeskBundle();
 
   return (

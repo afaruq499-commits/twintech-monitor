@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { LaneGridEditorClient } from "@/components/LaneGridEditorClient";
+import { requirePageUser } from "@/lib/auth-guard";
 import type {
   PurchaseStatus,
   ScheduleCellStatus,
@@ -17,6 +18,7 @@ export default async function LaneGridEditorPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
+  await requirePageUser();
   const { id } = await params;
 
   const [lane, allEntries, settings, templates] = await Promise.all([
