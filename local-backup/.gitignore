@@ -1,0 +1,6 @@
+__pycache__/
+.venv/
+.backup.lock
+logs/
+*.bak
+.env
