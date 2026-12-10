@@ -9,10 +9,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
-import {
-  computeOrthogonalWirePoints,
-  getWireColorHex,
-} from "@/lib/wiring-routing";
+import { computeOrthogonalWirePoints } from "@/lib/wiring-routing";
 import { CAD_DRAW_AREA, CAD_SHEET_H, CAD_SHEET_W } from "@/lib/wiring-sheet-frame";
 import { getNodeTerminals } from "@/lib/wiring-symbols";
 import type {
@@ -944,22 +941,6 @@ export function WiringCanvas({
             onKeyDown={(e) => e.key === "Enter" && setInlineWireEdit(null)}
             className="w-full px-2.5 py-1.5 text-xs font-bold border border-blue-400 rounded-lg focus:outline-none"
           />
-          <div className="flex gap-1.5">
-            {(["black", "red", "blue", "brown", "green"] as WireSignalColor[]).map((c) => (
-              <button
-                key={c}
-                type="button"
-                onClick={() => {
-                  setInlineWireEdit((p) => (p ? { ...p, signalColor: c } : null));
-                  onUpdateWireInline(inlineWireEdit.id, { signalColor: c });
-                }}
-                className={`w-6 h-6 rounded-full border-2 cursor-pointer ${
-                  inlineWireEdit.signalColor === c ? "border-slate-900 scale-110" : "border-white"
-                }`}
-                style={{ backgroundColor: getWireColorHex(c, false) }}
-              />
-            ))}
-          </div>
         </div>
       )}
 

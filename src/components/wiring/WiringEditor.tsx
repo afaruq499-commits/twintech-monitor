@@ -13,7 +13,7 @@ import {
   FileDown,
   FolderKanban,
   Loader2,
-  Palette,
+  MoveHorizontal,
   Plus,
   Redo2,
   Replace,
@@ -31,7 +31,7 @@ import {
   remapClipboardPayload,
 } from "@/lib/wiring-routing";
 import { createEmptySheet } from "@/lib/wiring-schema";
-import { SYMBOL_MAP } from "@/lib/wiring-symbols";
+import { getNodeTerminals, PLC_PIN_PITCH, SYMBOL_MAP } from "@/lib/wiring-symbols";
 import {
   buildSheetsFromPlcAddresses,
   WIRING_CIRCUIT_BLOCKS,
@@ -91,8 +91,9 @@ export function WiringEditor({
   const [selectedNodeIds, setSelectedNodeIds] = useState<string[]>([]);
   const [selectedWireId, setSelectedWireId] = useState<string | null>(null);
   const [paletteCollapsed, setPaletteCollapsed] = useState(false);
-  const [monochromeCad, setMonochromeCad] = useState(false);
+  const [propertyCollapsed, setPropertyCollapsed] = useState(false);
   const [showSheetGuide, setShowSheetGuide] = useState(true);
+  const monochromeCad = true;
 
   // Clipboard lintas proyek
   const [hasClipboard, setHasClipboard] = useState(false);
@@ -524,6 +525,68 @@ export function WiringEditor({
     showToast(`${numbered.length} sheet wiring PLC I/O dibuat otomatis dari Alamat I/O proyek!`);
   };
 
+  const handleStraightenSheetWires = () => {
+    updateActiveSheet((s) => {
+      // 1. Sesuaikan tinggi modul PLC Input/Output agar pitch pin seragam 32px
+      let nodes = s.nodes.map((n) => {
+        if (
+          (n.symbolId === "plc-in-16" || n.symbolId === "plc-out-16") &&
+          n.pins &&
+          n.pins.length > 0
+        ) {
+          return { ...n, height: Math.max(240, 76 + n.pins.length * PLC_PIN_PITCH) };
+        }
+        return n;
+      });
+      const maxPlcH = nodes
+        .filter((n) => n.symbolId === "plc-in-16" || n.symbolId === "plc-out-16")
+        .reduce((acc, n) => Math.max(acc, n.height), 0);
+      if (maxPlcH > 0) {
+        nodes = nodes.map((n) =>
+          n.symbolId === "bus-dc-pair" ? { ...n, height: Math.max(n.height, maxPlcH) } : n
+        );
+      }
+
+      // 2. Luruskan komponen 2-pin yang terhubung langsung ke pin PLC / busbar
+      const plcIds = new Set(
+        nodes
+          .filter((n) => n.symbolId === "plc-in-16" || n.symbolId === "plc-out-16")
+          .map((n) => n.id)
+      );
+      const yTargets = new Map<string, number>();
+      for (const w of s.wires) {
+        if (w.toNodeId && plcIds.has(w.toNodeId) && w.fromNodeId && !plcIds.has(w.fromNodeId)) {
+          const plc = nodes.find((n) => n.id === w.toNodeId);
+          const t = plc && getNodeTerminals(plc).find((pt) => pt.id === w.toTerminalId);
+          if (t) yTargets.set(w.fromNodeId, t.y);
+        } else if (w.fromNodeId && plcIds.has(w.fromNodeId) && w.toNodeId && !plcIds.has(w.toNodeId)) {
+          const plc = nodes.find((n) => n.id === w.fromNodeId);
+          const t = plc && getNodeTerminals(plc).find((pt) => pt.id === w.fromTerminalId);
+          if (t) yTargets.set(w.toNodeId, t.y);
+        }
+      }
+
+      nodes = nodes.map((n) => {
+        const ty = yTargets.get(n.id);
+        if (ty === undefined || n.rotation !== 0) return n;
+        return { ...n, y: ty - Math.round(n.height / 2) };
+      });
+
+      const wires = s.wires.map((w) => {
+        if (w.fromPoint && w.toNodeId && yTargets.has(w.toNodeId)) {
+          return { ...w, fromPoint: { ...w.fromPoint, y: yTargets.get(w.toNodeId)! } };
+        }
+        if (w.toPoint && w.fromNodeId && yTargets.has(w.fromNodeId)) {
+          return { ...w, toPoint: { ...w.toPoint, y: yTargets.get(w.fromNodeId)! } };
+        }
+        return w;
+      });
+
+      return { ...s, nodes, wires };
+    });
+    showToast("Kabel & tinggi modul PLC dirapikan menjadi garis lurus!");
+  };
+
   const selectedNodes = useMemo(
     () => activeSheet.nodes.filter((n) => selectedNodeIds.includes(n.id)),
     [activeSheet.nodes, selectedNodeIds]
@@ -660,16 +723,12 @@ export function WiringEditor({
 
           <button
             type="button"
-            onClick={() => setMonochromeCad((v) => !v)}
-            className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-bold cursor-pointer ${
-              monochromeCad
-                ? "bg-slate-900 text-white border-slate-900"
-                : "border-slate-200 text-slate-700 hover:bg-slate-100"
-            }`}
-            title="Ubah tampilan Warna Kabel vs Hitam CAD"
+            onClick={handleStraightenSheetWires}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-xs font-bold text-slate-700 cursor-pointer"
+            title="Sesuaikan tinggi PLC dan luruskan kabel input/output yang bengkok"
           >
-            <Palette className="w-3.5 h-3.5" />
-            <span className="hidden lg:inline">{monochromeCad ? "CAD Hitam" : "Warna"}</span>
+            <MoveHorizontal className="w-3.5 h-3.5" />
+            <span className="hidden lg:inline">Luruskan Kabel</span>
           </button>
 
           <button
@@ -928,6 +987,8 @@ export function WiringEditor({
           titleBlock={doc.titleBlock}
           selectedNodes={selectedNodes}
           selectedWire={selectedWire}
+          collapsed={propertyCollapsed}
+          onToggleCollapse={() => setPropertyCollapsed((v) => !v)}
           onUpdateNode={(nodeId, patch) =>
             updateActiveSheet((s) => ({
               ...s,

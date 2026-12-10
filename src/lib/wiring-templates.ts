@@ -389,7 +389,7 @@ function buildPlcInputCluster(
   channels: Array<{ code: string; dev: string; sym: string; tag: string }>,
   plcTitle = "FX5U-32MR"
 ): { nodes: WiringNode[]; wires: WiringWire[] } {
-  const h = Math.max(260, 76 + channels.length * 34);
+  const h = Math.max(260, 76 + channels.length * 32);
   const pins: WiringPinLabel[] = channels.map((c, idx) => ({
     id: `pin-${idx}`,
     pinCode: c.code,
@@ -424,7 +424,7 @@ function buildPlcInputCluster(
     toNodeId: plcIn.id,
     toTerminalId: "ss",
     wireNumber: "N24V1",
-    signalColor: "blue",
+    signalColor: "black",
     lineStyle: "solid",
     arrowEnd: "none",
     showStartDot: true,
@@ -444,7 +444,7 @@ function buildPlcInputCluster(
       toNodeId: sw.id,
       toTerminalId: "in",
       wireNumber: "",
-      signalColor: "red",
+      signalColor: "black",
       lineStyle: "solid",
       arrowEnd: "none",
       showStartDot: true,
@@ -469,7 +469,7 @@ function buildPlcOutputCluster(
   channels: Array<{ code: string; dev: string; sym: string; tag: string }>,
   plcTitle = "FX5U-32MR"
 ): { nodes: WiringNode[]; wires: WiringWire[] } {
-  const h = Math.max(260, 76 + channels.length * 34);
+  const h = Math.max(260, 76 + channels.length * 32);
   const pins: WiringPinLabel[] = channels.map((c, idx) => ({
     id: `pin-${idx}`,
     pinCode: c.code,
@@ -502,7 +502,7 @@ function buildPlcOutputCluster(
       fromTerminalId: "com",
       toPoint: { x: busRightX, y: oy + 42 },
       wireNumber: "P24V1",
-      signalColor: "red",
+      signalColor: "black",
       lineStyle: "solid",
       arrowEnd: "none",
       showEndDot: true,
@@ -531,7 +531,7 @@ function buildPlcOutputCluster(
       fromTerminalId: "out",
       toPoint: { x: busLeftX, y: py },
       wireNumber: "",
-      signalColor: "blue",
+      signalColor: "black",
       lineStyle: "solid",
       arrowEnd: "none",
       showEndDot: true,
@@ -634,21 +634,21 @@ function buildMtmTemplate(tbPartial?: Partial<WiringTitleBlock>): WiringDocument
     height: 440,
   });
   const cpPlc = makeNode("mtm-cpplc", "mcb-2p", 160, 110, { tag: "CPPLC", spec: "2P 6A" });
-  const nf1 = makeNode("mtm-nf1", "noise-filter", 270, 105, { tag: "NF1" });
-  const cpu1 = makeNode("mtm-cpu1", "plc-cpu", 370, 100, { tag: "CPU1", spec: "FX5U-32MR" });
+  const nf1 = makeNode("mtm-nf1", "noise-filter", 270, 108, { tag: "NF1" });
+  const cpu1 = makeNode("mtm-cpu1", "plc-cpu", 370, 103, { tag: "CPU1", spec: "FX5U-32MR" });
 
   const mcb5 = makeNode("mtm-mcb5", "mcb-2p", 160, 210, { tag: "MCB5", spec: "2P 6A" });
-  const dcp1 = makeNode("mtm-dcp1", "psu-dc24", 270, 200, { tag: "DCP1", spec: "S8VK-C24024", label: "DC24V 10A" });
+  const dcp1 = makeNode("mtm-dcp1", "psu-dc24", 270, 203, { tag: "DCP1", spec: "S8VK-C24024", label: "DC24V 10A" });
 
   const mcbM = makeNode("mtm-mcbm", "mcb-3p", 160, 320, { tag: "MCBM", spec: "3P 4A" });
   const mc1 = makeNode("mtm-mc1", "contactor-3p", 270, 320, { tag: "MC1" });
   const th1 = makeNode("mtm-th1", "thermal-ol", 370, 320, { tag: "TH1" });
-  const m1 = makeNode("mtm-m1", "motor-3ph", 480, 316, { tag: "M1", label: "MTR CONV 1", spec: "380V 3P 50Hz" });
+  const m1 = makeNode("mtm-m1", "motor-3ph", 480, 320, { tag: "M1", label: "MTR CONV 1", spec: "380V 3P 50Hz" });
 
   // Kanan: Rel P24V1 / N24V1 -> CPTP1 -> TP1 + Control Rungs
   const dcBus = makeNode("mtm-dcbus", "bus-dc-pair", 690, 60, { tag: "P24V1", spec: "N24V1", height: 420 });
-  const cpTp = makeNode("mtm-cptp", "mcb-2p", 770, 100, { tag: "CPTP1", spec: "2P 2A" });
-  const tp1 = makeNode("mtm-tp1", "hmi-panel", 890, 95, { tag: "TP 1", spec: "GS2107-WTBD-N" });
+  const cpTp = makeNode("mtm-cptp", "mcb-2p", 780, 100, { tag: "CPTP1", spec: "2P 2A" });
+  const tp1 = makeNode("mtm-tp1", "hmi-panel", 900, 97, { tag: "TP 1", spec: "GS2107-WTBD-N" });
 
   const ssMode = makeNode("mtm-ss", "selector-sw", 770, 200, { tag: "SS PNEUMATIC" });
   const startPress = makeNode("mtm-pb", "pb-no", 855, 200, { tag: "START_PRESS" });
@@ -683,16 +683,16 @@ function buildMtmTemplate(tbPartial?: Partial<WiringTitleBlock>): WiringDocument
       makeWire("mw20", { fromNodeId: th1.id, fromTerminalId: "out2", toNodeId: m1.id, toTerminalId: "V", wireNumber: "V1" }),
       makeWire("mw21", { fromNodeId: th1.id, fromTerminalId: "out3", toNodeId: m1.id, toTerminalId: "W", wireNumber: "W1", signalColor: "blue" }),
 
-      { id: "mw22", fromPoint: { x: 708, y: 118 }, toNodeId: cpTp.id, toTerminalId: "in1", wireNumber: "", signalColor: "red", lineStyle: "solid", arrowEnd: "none", showStartDot: true },
-      { id: "mw23", fromPoint: { x: 722, y: 132 }, toNodeId: cpTp.id, toTerminalId: "in2", wireNumber: "", signalColor: "blue", lineStyle: "solid", arrowEnd: "none", showStartDot: true },
-      makeWire("mw24", { fromNodeId: cpTp.id, fromTerminalId: "out1", toNodeId: tp1.id, toTerminalId: "p24", wireNumber: "P24V1", signalColor: "red" }),
-      makeWire("mw25", { fromNodeId: cpTp.id, fromTerminalId: "out2", toNodeId: tp1.id, toTerminalId: "n24", wireNumber: "N24V1", signalColor: "blue" }),
-      { id: "mw26", fromPoint: { x: 708, y: 220 }, toNodeId: ssMode.id, toTerminalId: "in", wireNumber: "", signalColor: "red", lineStyle: "solid", arrowEnd: "none", showStartDot: true },
+      { id: "mw22", fromPoint: { x: 716, y: 118 }, toNodeId: cpTp.id, toTerminalId: "in1", wireNumber: "", signalColor: "black", lineStyle: "solid", arrowEnd: "none", showStartDot: true },
+      { id: "mw23", fromPoint: { x: 738, y: 132 }, toNodeId: cpTp.id, toTerminalId: "in2", wireNumber: "", signalColor: "black", lineStyle: "solid", arrowEnd: "none", showStartDot: true },
+      makeWire("mw24", { fromNodeId: cpTp.id, fromTerminalId: "out1", toNodeId: tp1.id, toTerminalId: "p24", wireNumber: "P24V1" }),
+      makeWire("mw25", { fromNodeId: cpTp.id, fromTerminalId: "out2", toNodeId: tp1.id, toTerminalId: "n24", wireNumber: "N24V1" }),
+      { id: "mw26", fromPoint: { x: 716, y: 220 }, toNodeId: ssMode.id, toTerminalId: "in", wireNumber: "", signalColor: "black", lineStyle: "solid", arrowEnd: "none", showStartDot: true },
       makeWire("mw27", { fromNodeId: ssMode.id, fromTerminalId: "out", toNodeId: startPress.id, toTerminalId: "in" }),
       makeWire("mw28", { fromNodeId: startPress.id, fromTerminalId: "out", toNodeId: sv1.id, toTerminalId: "in" }),
-      { id: "mw29", fromNodeId: sv1.id, fromTerminalId: "out", toPoint: { x: 722, y: 220 }, wireNumber: "", signalColor: "blue", lineStyle: "solid", arrowEnd: "none", waypoints: [{ x: 1040, y: 220 }, { x: 1040, y: 265 }, { x: 722, y: 265 }], showEndDot: true },
-      { id: "mw30", fromPoint: { x: 708, y: 330 }, toNodeId: pLamp.id, toTerminalId: "in", wireNumber: "", signalColor: "red", lineStyle: "solid", arrowEnd: "none", showStartDot: true },
-      { id: "mw31", fromNodeId: pLamp.id, fromTerminalId: "out", toPoint: { x: 722, y: 330 }, wireNumber: "", signalColor: "blue", lineStyle: "solid", arrowEnd: "none", waypoints: [{ x: 960, y: 330 }, { x: 960, y: 365 }, { x: 722, y: 365 }], showEndDot: true },
+      { id: "mw29", fromNodeId: sv1.id, fromTerminalId: "out", toPoint: { x: 738, y: 220 }, wireNumber: "", signalColor: "black", lineStyle: "solid", arrowEnd: "none", waypoints: [{ x: 1040, y: 220 }, { x: 1040, y: 265 }, { x: 738, y: 265 }], showEndDot: true },
+      { id: "mw30", fromPoint: { x: 716, y: 330 }, toNodeId: pLamp.id, toTerminalId: "in", wireNumber: "", signalColor: "black", lineStyle: "solid", arrowEnd: "none", showStartDot: true },
+      { id: "mw31", fromNodeId: pLamp.id, fromTerminalId: "out", toPoint: { x: 738, y: 330 }, wireNumber: "", signalColor: "black", lineStyle: "solid", arrowEnd: "none", waypoints: [{ x: 960, y: 330 }, { x: 960, y: 365 }, { x: 738, y: 365 }], showEndDot: true },
     ],
   };
 

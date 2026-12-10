@@ -438,7 +438,7 @@ export const WIRING_SYMBOLS: SymbolDefinition[] = [
     category: "actuator",
     description: "Motor 3 fasa U, V, W lengkap dengan terminal PE.",
     defaultWidth: 90,
-    defaultHeight: 80,
+    defaultHeight: 76,
     defaultTag: "M1",
     defaultSpec: "380V 3P 50Hz",
     defaultLabel: "MTR CONV 1",
@@ -490,7 +490,7 @@ export const WIRING_SYMBOLS: SymbolDefinition[] = [
     category: "plc_drive",
     description: "Kartu Input PLC vertikal (FX5U-32MR INPUT / KV-B16XC). Edit label X000..X017 dengan mudah.",
     defaultWidth: 150,
-    defaultHeight: 400,
+    defaultHeight: 588,
     defaultTag: "FX5U-32MR",
     defaultSpec: "INPUT",
     defaultLabel: "S/S",
@@ -504,7 +504,7 @@ export const WIRING_SYMBOLS: SymbolDefinition[] = [
     category: "plc_drive",
     description: "Kartu Output PLC vertikal (FX5U-80MT OUTPUT / KV-B16RC). Terminal Y/R di kanan atau flip ke kiri.",
     defaultWidth: 150,
-    defaultHeight: 340,
+    defaultHeight: 332,
     defaultTag: "FX5U-32MR",
     defaultSpec: "OUTPUT",
     defaultLabel: "COM",
@@ -917,10 +917,10 @@ export function getUnrotatedTerminals(node: WiringNode): TerminalDefinition[] {
       ];
     case "motor-3ph":
       return [
-        { id: "U", label: "U1", rx: 0, ry: 20, side: "left" },
-        { id: "V", label: "V1", rx: 0, ry: 40, side: "left" },
-        { id: "W", label: "W1", rx: 0, ry: 60, side: "left" },
-        { id: "PE", label: "PE", rx: 10, ry: 72, side: "left" },
+        { id: "U", label: "U1", rx: 0, ry: 18, side: "left" },
+        { id: "V", label: "V1", rx: 0, ry: 35, side: "left" },
+        { id: "W", label: "W1", rx: 0, ry: 53, side: "left" },
+        { id: "PE", label: "PE", rx: 10, ry: 68, side: "left" },
       ];
     case "motor-1ph":
       return [
@@ -1067,9 +1067,11 @@ export function getUnrotatedTerminals(node: WiringNode): TerminalDefinition[] {
   }
 }
 
+export const PLC_PIN_PITCH = 32;
+
 export function computePlcStep(height: number, pinCount: number): number {
   const usable = Math.max(80, height - 76);
-  return Math.max(22, Math.min(34, Math.floor(usable / Math.max(1, pinCount))));
+  return Math.max(20, Math.min(PLC_PIN_PITCH, Math.floor(usable / Math.max(1, pinCount))));
 }
 
 // =====================================================================
@@ -1508,16 +1510,16 @@ function buildUnrotatedPrimitives(
     case "motor-3ph": {
       const r = 24;
       const mx = cx + 6;
-      const my = 38;
-      [20, 40, 60].forEach((py, idx) => {
+      const my = 36;
+      [18, 35, 53].forEach((py, idx) => {
         const lbl = ["U1", "V1", "W1"][idx];
         out.push({ kind: "line", x1: 0, y1: py, x2: mx - r + 4, y2: py, stroke: ink, strokeWidth: 1.5 });
         out.push({ kind: "text", x: 5, y: py - 3, text: lbl, fontSize: 6.5, fontWeight: "bold", color: subInk });
       });
       // PE ground line
-      out.push({ kind: "line", x1: 10, y1: 72, x2: mx - 12, y2: 56, stroke: ink, strokeWidth: 1.2 });
-      out.push({ kind: "line", x1: 4, y1: 72, x2: 16, y2: 72, stroke: ink, strokeWidth: 1.4 });
-      out.push({ kind: "line", x1: 6, y1: 75, x2: 14, y2: 75, stroke: ink, strokeWidth: 1.2 });
+      out.push({ kind: "line", x1: 10, y1: 68, x2: mx - 12, y2: 54, stroke: ink, strokeWidth: 1.2 });
+      out.push({ kind: "line", x1: 4, y1: 68, x2: 16, y2: 68, stroke: ink, strokeWidth: 1.4 });
+      out.push({ kind: "line", x1: 6, y1: 71, x2: 14, y2: 71, stroke: ink, strokeWidth: 1.2 });
       out.push({ kind: "circle", cx: mx, cy: my, r, stroke: ink, fill: "#ffffff", strokeWidth: 1.8 });
       out.push({ kind: "text", x: mx, y: my + 4, text: node.tag || "M1", fontSize: 11, fontWeight: "bold", anchor: "middle", color: ink });
       if (node.label || node.spec) {
