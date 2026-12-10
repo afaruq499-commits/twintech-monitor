@@ -52,93 +52,123 @@ export function buildSheetFramePrimitives(
   }
 
   // ==================== ETIKET / TITLE BLOCK (KANAN BAWAH) ====================
-  // Lebar total blok etiket: x=335..1160 (total 825px), tinggi y=724..812 (88px)
+  // Persis mengikuti standar gambar 3: Tabel Revisi (Kiri), Client+Meta (Tengah),
+  // Title di Kanan Atas & Company+DWG No di Kanan Bawah.
   const bx = 335;
-  const by = 724;
-  const bw = W - 28 - bx;
-  const bh = H - 28 - by;
+  const by = 716;
+  const bw = W - 28 - bx; // 825px
+  const bh = H - 28 - by; // 96px
 
-  out.push({ kind: "rect", x: bx, y: by, width: bw, height: bh, stroke: ink, fill: "#ffffff", strokeWidth: 1.4 });
+  out.push({ kind: "rect", x: bx, y: by, width: bw, height: bh, stroke: ink, fill: "#ffffff", strokeWidth: 1.5 });
 
-  // Bagian 1 (Kiri): Tabel Revisi (x=335..565, w=230)
-  const revW = 230;
-  out.push({ kind: "line", x1: bx + revW, y1: by, x2: bx + revW, y2: by + bh, stroke: ink, strokeWidth: 1.1 });
+  // 1. KIRI: Tabel Revisi (x=335..555, w=220) -> 5 baris segitiga + 1 header bawah
+  const revW = 220;
+  out.push({ kind: "line", x1: bx + revW, y1: by, x2: bx + revW, y2: by + bh, stroke: ink, strokeWidth: 1.2 });
 
-  // 4 baris tabel revisi: 3 baris entri + 1 header bawah
-  const revRowH = bh / 4;
-  const revCols = [bx + 36, bx + 150, bx + 195];
+  const revRowH = bh / 6;
+  const revCols = [bx + 32, bx + 142, bx + 186];
   revCols.forEach((rx) => {
     out.push({ kind: "line", x1: rx, y1: by, x2: rx, y2: by + bh, stroke: ink, strokeWidth: 0.7 });
   });
-  for (let r = 1; r <= 3; r++) {
+  for (let r = 1; r <= 5; r++) {
     const ry = by + r * revRowH;
     out.push({ kind: "line", x1: bx, y1: ry, x2: bx + revW, y2: ry, stroke: ink, strokeWidth: 0.7 });
   }
-  // Segitiga revisi & baris aktif (baris ke-3 dari atas)
-  const activeRevY = by + 2 * revRowH + 14;
-  out.push({ kind: "text", x: bx + 18, y: activeRevY, text: tb.revisionMark || "0", fontSize: 7, fontWeight: "bold", anchor: "middle", color: ink });
-  out.push({ kind: "text", x: bx + 42, y: activeRevY, text: tb.revisionDesc || "ISSUED APPROVAL", fontSize: 6.5, color: ink });
-  out.push({ kind: "text", x: bx + 172, y: activeRevY, text: tb.revisionDate || "", fontSize: 6.5, anchor: "middle", color: ink });
-  out.push({ kind: "text", x: bx + 212, y: activeRevY, text: tb.revisionSign || "", fontSize: 6.5, anchor: "middle", color: ink });
+
+  // Segitiga Mark di 5 baris atas
+  for (let r = 0; r < 5; r++) {
+    const cyTri = by + r * revRowH + revRowH / 2;
+    const tx = bx + 16;
+    out.push({
+      kind: "polygon",
+      points: [[tx, cyTri - 5], [tx - 6, cyTri + 5], [tx + 6, cyTri + 5]],
+      stroke: ink,
+      fill: "none",
+      strokeWidth: 0.9,
+      closed: true,
+    });
+  }
+
+  // Entri revisi aktif pada baris ke-5
+  if (tb.revisionDesc || tb.revisionDate || tb.revisionSign) {
+    const ryTxt = by + 4 * revRowH + 11.5;
+    out.push({ kind: "text", x: bx + 38, y: ryTxt, text: tb.revisionDesc || "", fontSize: 6.2, color: ink });
+    out.push({ kind: "text", x: bx + 164, y: ryTxt, text: tb.revisionDate || "", fontSize: 6.2, anchor: "middle", color: ink });
+    out.push({ kind: "text", x: bx + 203, y: ryTxt, text: tb.revisionSign || "", fontSize: 6.2, anchor: "middle", color: ink });
+  }
 
   // Header bawah tabel revisi
-  const revFootY = by + 3 * revRowH + 14;
-  out.push({ kind: "text", x: bx + 18, y: revFootY, text: "MARK", fontSize: 6.5, fontWeight: "bold", anchor: "middle", color: ink });
-  out.push({ kind: "text", x: bx + 93, y: revFootY, text: "REVISION", fontSize: 6.5, fontWeight: "bold", anchor: "middle", color: ink });
-  out.push({ kind: "text", x: bx + 172, y: revFootY, text: "DATE", fontSize: 6.5, fontWeight: "bold", anchor: "middle", color: ink });
-  out.push({ kind: "text", x: bx + 212, y: revFootY, text: "SIGN", fontSize: 6.5, fontWeight: "bold", anchor: "middle", color: ink });
+  const revFootY = by + 5 * revRowH + 11.5;
+  out.push({ kind: "text", x: bx + 16, y: revFootY, text: "MARK", fontSize: 6, fontWeight: "bold", anchor: "middle", color: ink });
+  out.push({ kind: "text", x: bx + 87, y: revFootY, text: "REVISION", fontSize: 6, fontWeight: "bold", anchor: "middle", color: ink });
+  out.push({ kind: "text", x: bx + 164, y: revFootY, text: "DATE", fontSize: 6, fontWeight: "bold", anchor: "middle", color: ink });
+  out.push({ kind: "text", x: bx + 203, y: revFootY, text: "SIGN", fontSize: 6, fontWeight: "bold", anchor: "middle", color: ink });
 
-  // Bagian 2 (Tengah): Client, Machine, Sheet/Drawn/Checked/Scale (x=565..820, w=255)
+  // 2. TENGAH: Client & Machine (Atas) + Sheet/Designed/Drawn/Checked/Scale (Bawah)
   const midX = bx + revW;
-  const midW = 255;
-  out.push({ kind: "line", x1: midX + midW, y1: by, x2: midX + midW, y2: by + bh, stroke: ink, strokeWidth: 1.1 });
-  // Baris pemisah Client/Machine vs Sheet/Drawn/Checked/Scale
-  const midSplitY = by + 44;
-  out.push({ kind: "line", x1: midX, y1: midSplitY, x2: midX + midW, y2: midSplitY, stroke: ink, strokeWidth: 0.9 });
+  const midW = 285;
+  out.push({ kind: "line", x1: midX + midW, y1: by, x2: midX + midW, y2: by + bh, stroke: ink, strokeWidth: 1.2 });
 
-  out.push({ kind: "text", x: midX + 5, y: by + 11, text: "CLIENT", fontSize: 6.2, fontWeight: "bold", color: ink });
-  out.push({ kind: "text", x: midX + midW / 2, y: by + 23, text: (tb.client || "").toUpperCase(), fontSize: 9.5, fontWeight: "bold", anchor: "middle", color: ink });
-  out.push({ kind: "text", x: midX + midW / 2, y: by + 37, text: (tb.machineName || "").toUpperCase(), fontSize: 8.5, anchor: "middle", color: ink });
+  const midSplitY = by + 48;
+  out.push({ kind: "line", x1: midX, y1: midSplitY, x2: midX + midW, y2: midSplitY, stroke: ink, strokeWidth: 1.0 });
 
-  // Sub-kotak Sheet No | Designed By | Drawn By | Checked By | Scale
-  const subLabels = ["SHEET No.", "DESIGNED", "DRAWN BY", "CHECKED", "SCALE"];
-  const subVals = [
-    `${sheet.sheetNo || "1"}/${totalSheets}`,
-    tb.designedBy || "-",
-    tb.drawnBy || "ENG",
-    tb.checkedBy || "IV",
-    tb.scale || "NTSC",
-  ];
+  out.push({ kind: "text", x: midX + 5, y: by + 10, text: "CLIENT", fontSize: 6, fontWeight: "bold", color: ink });
+  const clientTxt = tb.client || "PT. CUSTOMER";
+  out.push({ kind: "text", x: midX + midW / 2, y: by + 23, text: clientTxt, fontSize: 9.5, fontWeight: "bold", anchor: "middle", color: ink });
+  // Garis bawah nama client persis seperti gambar 3
+  const ulHalf = Math.min(midW / 2 - 14, Math.max(55, clientTxt.length * 3.1));
+  out.push({ kind: "line", x1: midX + midW / 2 - ulHalf, y1: by + 27, x2: midX + midW / 2 + ulHalf, y2: by + 27, stroke: ink, strokeWidth: 0.8 });
+  out.push({ kind: "text", x: midX + midW / 2, y: by + 40, text: (tb.machineName || "").toUpperCase(), fontSize: 8.5, anchor: "middle", color: ink });
+
+  // 5 Kolom bawah tengah
   const subW = midW / 5;
-  out.push({ kind: "line", x1: midX, y1: midSplitY + 14, x2: midX + midW, y2: midSplitY + 14, stroke: ink, strokeWidth: 0.7 });
-  subLabels.forEach((lbl, i) => {
+  const hdrY = midSplitY + 14;
+  out.push({ kind: "line", x1: midX, y1: hdrY, x2: midX + midW, y2: hdrY, stroke: ink, strokeWidth: 0.7 });
+
+  const colMeta = [
+    { lbl: "SHEET No.", topVal: `${sheet.sheetNo || "1"}/${totalSheets}`, botVal: "", split: false },
+    { lbl: "DESIGNED BY", topVal: tb.designedBy || "-", botVal: "-", split: true },
+    { lbl: "DRAWN BY", topVal: tb.drawnBy || "FR", botVal: tb.revisionDate || "", split: true },
+    { lbl: "CHECKED BY", topVal: tb.checkedBy || "IV", botVal: "", split: true },
+    { lbl: "SCALE", topVal: tb.scale || "NTSC", botVal: "", split: false },
+  ];
+
+  const subMidY = hdrY + (by + bh - hdrY) / 2;
+  colMeta.forEach((col, i) => {
     const sx = midX + i * subW;
     if (i > 0) {
       out.push({ kind: "line", x1: sx, y1: midSplitY, x2: sx, y2: by + bh, stroke: ink, strokeWidth: 0.7 });
     }
-    out.push({ kind: "text", x: sx + subW / 2, y: midSplitY + 10, text: lbl, fontSize: 5.5, fontWeight: "bold", anchor: "middle", color: ink });
-    out.push({ kind: "text", x: sx + subW / 2, y: midSplitY + 32, text: subVals[i], fontSize: 7.5, fontWeight: "bold", anchor: "middle", color: ink });
+    out.push({ kind: "text", x: sx + subW / 2, y: midSplitY + 9.5, text: col.lbl, fontSize: 5.2, fontWeight: "bold", anchor: "middle", color: ink });
+    if (col.split) {
+      out.push({ kind: "line", x1: sx, y1: subMidY, x2: sx + subW, y2: subMidY, stroke: ink, strokeWidth: 0.6 });
+      out.push({ kind: "text", x: sx + subW / 2, y: hdrY + 11.5, text: col.topVal, fontSize: 6.8, fontWeight: "bold", anchor: "middle", color: ink });
+      out.push({ kind: "text", x: sx + subW / 2, y: subMidY + 11.5, text: col.botVal, fontSize: 6.2, anchor: "middle", color: ink });
+    } else {
+      out.push({ kind: "text", x: sx + subW / 2, y: hdrY + 21, text: col.topVal, fontSize: 7.5, fontWeight: "bold", anchor: "middle", color: ink });
+    }
   });
 
-  // Bagian 3 (Company Logo Box): x=820..955 (w=135)
-  const compX = midX + midW;
-  const compW = 135;
-  out.push({ kind: "line", x1: compX + compW, y1: by, x2: compX + compW, y2: by + bh, stroke: ink, strokeWidth: 1.1 });
-  out.push({ kind: "text", x: compX + compW / 2, y: by + 40, text: tb.company || "PT. TWINTECH PRECISION", fontSize: 7.5, fontWeight: "bold", anchor: "middle", color: ink });
-  out.push({ kind: "text", x: compX + compW / 2, y: by + 54, text: tb.companySub || "Automation Company", fontSize: 7, anchor: "middle", color: ink });
+  // 3. KANAN: Atas = TITLE, Bawah = PT. TWINTECH PRECISION (kiri) + DWG. No. (kanan)
+  const rightX = midX + midW;
+  const rightW = bx + bw - rightX; // 320px
+  const rightSplitY = by + 48;
+  out.push({ kind: "line", x1: rightX, y1: rightSplitY, x2: bx + bw, y2: rightSplitY, stroke: ink, strokeWidth: 1.0 });
 
-  // Bagian 4 (Kanan): TITLE & DWG No. (x=955..1160)
-  const rightX = compX + compW;
-  const rightW = bx + bw - rightX;
-  const titleSplitY = by + 44;
-  out.push({ kind: "line", x1: rightX, y1: titleSplitY, x2: bx + bw, y2: titleSplitY, stroke: ink, strokeWidth: 0.9 });
+  out.push({ kind: "text", x: rightX + 5, y: by + 10, text: "TITLE", fontSize: 6, fontWeight: "bold", color: ink });
+  out.push({ kind: "text", x: rightX + rightW / 2, y: by + 24, text: (sheet.title || "OPERATIONAL PANEL LAYOUT").toUpperCase(), fontSize: 9, fontWeight: "bold", anchor: "middle", color: ink });
+  out.push({ kind: "text", x: rightX + rightW / 2, y: by + 39, text: (sheet.subTitle || "GENERAL ARRANGEMENT").toUpperCase(), fontSize: 8, anchor: "middle", color: ink });
 
-  out.push({ kind: "text", x: rightX + 5, y: by + 11, text: "TITLE", fontSize: 6.2, fontWeight: "bold", color: ink });
-  out.push({ kind: "text", x: rightX + rightW / 2, y: by + 24, text: (sheet.title || "WIRING DIAGRAM").toUpperCase(), fontSize: 8.5, fontWeight: "bold", anchor: "middle", color: ink });
-  out.push({ kind: "text", x: rightX + rightW / 2, y: by + 37, text: (sheet.subTitle || "GENERAL ARRANGEMENT").toUpperCase(), fontSize: 7.2, anchor: "middle", color: ink });
+  const dwgSplitX = rightX + Math.round(rightW * 0.48);
+  out.push({ kind: "line", x1: dwgSplitX, y1: rightSplitY, x2: dwgSplitX, y2: by + bh, stroke: ink, strokeWidth: 1.0 });
 
-  out.push({ kind: "text", x: rightX + 5, y: titleSplitY + 11, text: "DWG. No.", fontSize: 6.2, fontWeight: "bold", color: ink });
-  out.push({ kind: "text", x: rightX + rightW / 2, y: titleSplitY + 32, text: tb.dwgNo || "26-TWP-001", fontSize: 11, fontWeight: "bold", anchor: "middle", color: ink });
+  // Kiri Bawah Kanan: PT. TWINTECH PRECISION / Automation Company
+  out.push({ kind: "text", x: rightX + (dwgSplitX - rightX) / 2, y: rightSplitY + 21, text: tb.company || "PT. TWINTECH PRECISION", fontSize: 7.5, fontWeight: "bold", anchor: "middle", color: ink });
+  out.push({ kind: "text", x: rightX + (dwgSplitX - rightX) / 2, y: rightSplitY + 34, text: tb.companySub || "Automation Company", fontSize: 7, anchor: "middle", color: ink });
+
+  // Kanan Bawah Kanan: DWG. No.
+  out.push({ kind: "text", x: dwgSplitX + 5, y: rightSplitY + 10, text: "DWG. No.", fontSize: 6, fontWeight: "bold", color: ink });
+  out.push({ kind: "text", x: dwgSplitX + (bx + bw - dwgSplitX) / 2, y: rightSplitY + 33, text: tb.dwgNo || "26-TWP-001", fontSize: 11.5, fontWeight: "bold", anchor: "middle", color: ink });
 
   return out;
 }

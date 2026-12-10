@@ -57,7 +57,7 @@ export const WIRING_SYMBOLS: SymbolDefinition[] = [
     shortName: "Rel 24V Dual",
     category: "power",
     description: "Sepasang rel vertikal P24V1 & N24V1 (0V1) untuk suplai kontrol, I/O PLC, dan lampu.",
-    defaultWidth: 50,
+    defaultWidth: 74,
     defaultHeight: 420,
     defaultTag: "P24V1",
     defaultSpec: "N24V1",
@@ -1069,7 +1069,7 @@ export function getUnrotatedTerminals(node: WiringNode): TerminalDefinition[] {
 
 export function computePlcStep(height: number, pinCount: number): number {
   const usable = Math.max(80, height - 76);
-  return Math.max(18, Math.min(28, Math.floor(usable / Math.max(1, pinCount))));
+  return Math.max(22, Math.min(34, Math.floor(usable / Math.max(1, pinCount))));
 }
 
 // =====================================================================
@@ -1156,8 +1156,8 @@ function buildUnrotatedPrimitives(
     case "bus-dc-pair": {
       const lx = Math.round(w * 0.35);
       const rx = Math.round(w * 0.65);
-      out.push({ kind: "text", x: lx - 2, y: 12, text: node.tag || "P24V1", fontSize: 7.5, fontWeight: "bold", anchor: "middle", color: ink });
-      out.push({ kind: "text", x: rx + 2, y: 12, text: node.spec || "N24V1", fontSize: 7.5, fontWeight: "bold", anchor: "middle", color: ink });
+      out.push({ kind: "text", x: lx - 3, y: 12, text: node.tag || "P24V1", fontSize: 7.5, fontWeight: "bold", anchor: "end", color: ink });
+      out.push({ kind: "text", x: rx + 3, y: 12, text: node.spec || "N24V1", fontSize: 7.5, fontWeight: "bold", anchor: "start", color: ink });
       [lx, rx].forEach((bx) => {
         out.push({ kind: "line", x1: bx, y1: 18, x2: bx, y2: h - 18, stroke: ink, strokeWidth: 1.5 });
         out.push({ kind: "line", x1: bx - 3, y1: 24, x2: bx, y2: 18, stroke: ink, strokeWidth: 1.2 });
@@ -1165,8 +1165,8 @@ function buildUnrotatedPrimitives(
         out.push({ kind: "line", x1: bx - 3, y1: h - 24, x2: bx, y2: h - 18, stroke: ink, strokeWidth: 1.2 });
         out.push({ kind: "line", x1: bx + 3, y1: h - 24, x2: bx, y2: h - 18, stroke: ink, strokeWidth: 1.2 });
       });
-      out.push({ kind: "text", x: lx - 2, y: h - 5, text: node.tag || "P24V1", fontSize: 7, anchor: "middle", color: subInk });
-      out.push({ kind: "text", x: rx + 2, y: h - 5, text: node.spec || "N24V1", fontSize: 7, anchor: "middle", color: subInk });
+      out.push({ kind: "text", x: lx - 3, y: h - 5, text: node.tag || "P24V1", fontSize: 7, anchor: "end", color: subInk });
+      out.push({ kind: "text", x: rx + 3, y: h - 5, text: node.spec || "N24V1", fontSize: 7, anchor: "start", color: subInk });
       return out;
     }
 
@@ -1600,7 +1600,7 @@ function buildUnrotatedPrimitives(
         out.push({ kind: "line", x1: 0, y1: py, x2: 13.5, y2: py, stroke: ink, strokeWidth: 1.1 });
         out.push({ kind: "text", x: 23, y: py + 3, text: p.pinCode, fontSize: 7.5, fontWeight: "bold", color: ink });
         if (p.deviceName) {
-          out.push({ kind: "text", x: -6, y: py + 3, text: p.deviceName, fontSize: 7, fontWeight: "bold", anchor: "end", color: ink });
+          out.push({ kind: "text", x: -8, y: py - 5, text: p.deviceName, fontSize: 6.8, fontWeight: "bold", anchor: "end", color: ink });
         }
       });
       return out;
@@ -1631,7 +1631,7 @@ function buildUnrotatedPrimitives(
         out.push({ kind: "line", x1: w - 13.5, y1: py, x2: w, y2: py, stroke: ink, strokeWidth: 1.1 });
         out.push({ kind: "text", x: w - 23, y: py + 3, text: p.pinCode, fontSize: 7.5, fontWeight: "bold", anchor: "end", color: ink });
         if (p.deviceName) {
-          out.push({ kind: "text", x: w + 6, y: py + 3, text: p.deviceName, fontSize: 7, fontWeight: "bold", anchor: "start", color: ink });
+          out.push({ kind: "text", x: w + 8, y: py - 5, text: p.deviceName, fontSize: 6.8, fontWeight: "bold", anchor: "start", color: ink });
         }
       });
       return out;

@@ -389,7 +389,7 @@ function buildPlcInputCluster(
   channels: Array<{ code: string; dev: string; sym: string; tag: string }>,
   plcTitle = "FX5U-32MR"
 ): { nodes: WiringNode[]; wires: WiringWire[] } {
-  const h = Math.max(240, 76 + channels.length * 26);
+  const h = Math.max(260, 76 + channels.length * 34);
   const pins: WiringPinLabel[] = channels.map((c, idx) => ({
     id: `pin-${idx}`,
     pinCode: c.code,
@@ -469,7 +469,7 @@ function buildPlcOutputCluster(
   channels: Array<{ code: string; dev: string; sym: string; tag: string }>,
   plcTitle = "FX5U-32MR"
 ): { nodes: WiringNode[]; wires: WiringWire[] } {
-  const h = Math.max(240, 76 + channels.length * 26);
+  const h = Math.max(260, 76 + channels.length * 34);
   const pins: WiringPinLabel[] = channels.map((c, idx) => ({
     id: `pin-${idx}`,
     pinCode: c.code,

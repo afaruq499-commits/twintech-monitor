@@ -40,12 +40,12 @@ interface WiringPropertyPanelProps {
 }
 
 const WIRE_COLORS: { id: WireSignalColor; label: string; dot: string }[] = [
-  { id: "black", label: "Hitam", dot: "bg-slate-900" },
-  { id: "red", label: "Merah (P24 / L)", dot: "bg-red-600" },
-  { id: "blue", label: "Biru (N24 / 0V)", dot: "bg-blue-600" },
-  { id: "brown", label: "Coklat (RS485)", dot: "bg-amber-800" },
-  { id: "green", label: "Hijau (LAN/PE)", dot: "bg-emerald-600" },
-  { id: "orange", label: "Oranye", dot: "bg-orange-500" },
+  { id: "black", label: "Hitam (L2 / Sinyal)", dot: "bg-slate-900" },
+  { id: "red", label: "Merah (L1 / +24VDC)", dot: "bg-red-600" },
+  { id: "blue", label: "Biru (Netral N / 0V)", dot: "bg-blue-600" },
+  { id: "brown", label: "Coklat (L1 IEC / Data)", dot: "bg-amber-800" },
+  { id: "green", label: "Hijau (PE / Ground)", dot: "bg-emerald-600" },
+  { id: "orange", label: "Oranye (Interlock)", dot: "bg-orange-500" },
 ];
 
 export function WiringPropertyPanel({

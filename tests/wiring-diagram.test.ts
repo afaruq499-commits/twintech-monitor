@@ -212,7 +212,7 @@ describe("Diagram Wiring Studio (Simbol, Plug & Play, Copy-Paste, PDF Vektor)", 
 
     const svg = generateWiringSheetSvg(doc, 0, { monochrome: true, autoFit: true });
     expect(svg).toContain("<svg");
-    expect(svg).toContain("PT MENARA TERUS MAKMUR (MTM)");
+    expect(svg).toContain("PT Menara Terus Makmur (MTM)");
     expect(svg).toContain("26-MTM-1015");
     expect(svg).toContain("CPPLC");
 
