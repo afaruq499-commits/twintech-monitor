@@ -2,10 +2,14 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  Circle as CircleIcon,
   Crosshair,
   Hand,
   Maximize2,
+  Minus,
   MousePointer,
+  Square,
+  Type as TypeIcon,
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
@@ -31,6 +35,8 @@ interface WiringCanvasProps {
   onSelectNodes: (ids: string[]) => void;
   onSelectWire: (wireId: string | null) => void;
   onMoveNodes: (updates: Array<{ id: string; x: number; y: number }>, commitHistory: boolean) => void;
+  onResizeNode: (nodeId: string, width: number, height: number, commitHistory: boolean) => void;
+  onCreateCustomNode: (node: WiringNode) => void;
   onUpdateNodeInline: (nodeId: string, patch: Partial<WiringNode>) => void;
   onAddWire: (wire: WiringWire) => void;
   onUpdateWireInline: (wireId: string, patch: Partial<WiringWire>) => void;
@@ -138,6 +144,8 @@ export function WiringCanvas({
   onSelectNodes,
   onSelectWire,
   onMoveNodes,
+  onResizeNode,
+  onCreateCustomNode,
   onUpdateNodeInline,
   onAddWire,
   onUpdateWireInline,
@@ -147,12 +155,22 @@ export function WiringCanvas({
 }: WiringCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [spacePressed, setSpacePressed] = useState(false);
-  const [panToolActive, setPanToolActive] = useState(false);
+  type DrawToolMode = "select" | "pan" | "line" | "rect" | "circle" | "text";
+  const [toolMode, setToolMode] = useState<DrawToolMode>("select");
 
   // State dragging node(s)
   const dragRef = useRef<{
     startWorld: WirePoint;
     initialPositions: Array<{ id: string; x: number; y: number }>;
+    moved: boolean;
+  } | null>(null);
+
+  // State resize corner handle
+  const resizeRef = useRef<{
+    nodeId: string;
+    origW: number;
+    origH: number;
+    startWorld: WirePoint;
     moved: boolean;
   } | null>(null);
 
@@ -166,6 +184,16 @@ export function WiringCanvas({
 
   // State marquee select box
   const [marquee, setMarquee] = useState<{
+    startX: number;
+    startY: number;
+    curX: number;
+    curY: number;
+  } | null>(null);
+
+  // State gambar garis / kotak / lingkaran bebas
+  const [freeLineStart, setFreeLineStart] = useState<WirePoint | null>(null);
+  const [shapeDraft, setShapeDraft] = useState<{
+    kind: "rect" | "circle";
     startX: number;
     startY: number;
     curX: number;
@@ -216,6 +244,9 @@ export function WiringCanvas({
         setSpacePressed(true);
       } else if (e.key === "Escape") {
         setPendingWire(null);
+        setFreeLineStart(null);
+        setShapeDraft(null);
+        setToolMode("select");
         setInlineNodeEdit(null);
         setInlineWireEdit(null);
       }
@@ -291,7 +322,7 @@ export function WiringCanvas({
     setInlineNodeEdit(null);
     setInlineWireEdit(null);
 
-    if (e.button === 1 || spacePressed || panToolActive) {
+    if (e.button === 1 || spacePressed || toolMode === "pan") {
       e.preventDefault();
       panRef.current = {
         startClientX: e.clientX,
@@ -304,8 +335,88 @@ export function WiringCanvas({
 
     if (e.button !== 0) return;
     const world = clientToWorld(e.clientX, e.clientY);
+    const sx = snap10(world.x);
+    const sy = snap10(world.y);
+
+    // Mode Teks: langsung taruh teks dan buka editor label cepat
+    if (toolMode === "text") {
+      const textNode: WiringNode = {
+        id: `wn-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+        symbolId: "text-label",
+        x: sx,
+        y: sy,
+        width: 140,
+        height: 40,
+        rotation: 0,
+        tag: "TEKS BARU",
+        spec: "",
+        label: "",
+      };
+      onCreateCustomNode(textNode);
+      setInlineNodeEdit(textNode);
+      setToolMode("select");
+      return;
+    }
+
+    // Mode Tarik Garis Bebas: klik titik awal -> klik titik akhir
+    if (toolMode === "line") {
+      if (!freeLineStart) {
+        setFreeLineStart({ x: sx, y: sy });
+      } else {
+        const endPt = {
+          x: Math.abs(sx - freeLineStart.x) <= 10 ? freeLineStart.x : sx,
+          y: Math.abs(sy - freeLineStart.y) <= 10 ? freeLineStart.y : sy,
+        };
+        if (endPt.x !== freeLineStart.x || endPt.y !== freeLineStart.y) {
+          onAddWire({
+            id: `ww-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+            fromPoint: freeLineStart,
+            toPoint: endPt,
+            wireNumber: "",
+            signalColor: "black",
+            lineStyle: "solid",
+            routing: "straight",
+            arrowEnd: "none",
+          });
+        }
+        setFreeLineStart(null);
+      }
+      return;
+    }
+
+    // Mode Gambar Kotak / Lingkaran Bebas
+    if (toolMode === "rect" || toolMode === "circle") {
+      setShapeDraft({
+        kind: toolMode,
+        startX: sx,
+        startY: sy,
+        curX: sx,
+        curY: sy,
+      });
+      return;
+    }
 
     // Jika sedang menarik kabel dan klik di rail vertikal -> sambung T-junction!
+    if (resizeRef.current) {
+      const dx = snap10(world.x - resizeRef.current.startWorld.x);
+      const dy = snap10(world.y - resizeRef.current.startWorld.y);
+      if (dx !== 0 || dy !== 0) resizeRef.current.moved = true;
+      onResizeNode(
+        resizeRef.current.nodeId,
+        Math.max(24, resizeRef.current.origW + dx),
+        Math.max(24, resizeRef.current.origH + dy),
+        false
+      );
+      return;
+    }
+
+    if (shapeDraft) {
+      setShapeDraft((prev) =>
+        prev ? { ...prev, curX: snap10(world.x), curY: snap10(world.y) } : null
+      );
+      return;
+    }
+
     if (pendingWire) {
       const busSnap = hoveredBusSnap || computeBusSnap(world);
       if (busSnap) {
@@ -368,6 +479,26 @@ export function WiringCanvas({
     const world = clientToWorld(e.clientX, e.clientY);
     setMouseWorld(world);
 
+    if (resizeRef.current) {
+      const dx = snap10(world.x - resizeRef.current.startWorld.x);
+      const dy = snap10(world.y - resizeRef.current.startWorld.y);
+      if (dx !== 0 || dy !== 0) resizeRef.current.moved = true;
+      onResizeNode(
+        resizeRef.current.nodeId,
+        Math.max(24, resizeRef.current.origW + dx),
+        Math.max(24, resizeRef.current.origH + dy),
+        false
+      );
+      return;
+    }
+
+    if (shapeDraft) {
+      setShapeDraft((prev) =>
+        prev ? { ...prev, curX: snap10(world.x), curY: snap10(world.y) } : null
+      );
+      return;
+    }
+
     if (pendingWire) {
       setHoveredBusSnap(computeBusSnap(world));
     }
@@ -397,6 +528,49 @@ export function WiringCanvas({
   const handleMouseUp = () => {
     if (panRef.current) {
       panRef.current = null;
+      return;
+    }
+
+    if (resizeRef.current) {
+      const r = resizeRef.current;
+      if (r.moved) {
+        const cur = sheet.nodes.find((n) => n.id === r.nodeId);
+        if (cur) onResizeNode(r.nodeId, cur.width, cur.height, true);
+      }
+      resizeRef.current = null;
+      return;
+    }
+
+    if (shapeDraft) {
+      const minX = Math.min(shapeDraft.startX, shapeDraft.curX);
+      const minY = Math.min(shapeDraft.startY, shapeDraft.curY);
+      let w = Math.abs(shapeDraft.curX - shapeDraft.startX);
+      let h = Math.abs(shapeDraft.curY - shapeDraft.startY);
+      if (w < 16 && h < 16) {
+        w = shapeDraft.kind === "rect" ? 120 : 60;
+        h = shapeDraft.kind === "rect" ? 80 : 60;
+      } else if (shapeDraft.kind === "circle") {
+        const size = Math.max(24, w, h);
+        w = size;
+        h = size;
+      } else {
+        w = Math.max(20, w);
+        h = Math.max(20, h);
+      }
+      onCreateCustomNode({
+        id: `wn-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+        symbolId: shapeDraft.kind === "rect" ? "cad-rect" : "cad-circle",
+        x: minX,
+        y: minY,
+        width: w,
+        height: h,
+        rotation: 0,
+        tag: "",
+        spec: "",
+        label: "",
+      });
+      setShapeDraft(null);
+      setToolMode("select");
       return;
     }
 
@@ -436,8 +610,11 @@ export function WiringCanvas({
   };
 
   const handleNodeMouseDown = (e: React.MouseEvent, node: WiringNode) => {
+    if (toolMode === "line" || toolMode === "rect" || toolMode === "circle" || toolMode === "text") {
+      return; // Biarkan klik kanvas menggambar di atas zona/kotak!
+    }
     e.stopPropagation();
-    if (e.button !== 0 || spacePressed || panToolActive) return;
+    if (e.button !== 0 || spacePressed || toolMode === "pan") return;
 
     if (pendingWire) {
       // Kalau klik di bus rail node saat menarik kabel -> snap ke rail
@@ -547,10 +724,12 @@ export function WiringCanvas({
     <div
       ref={containerRef}
       className={`relative flex-1 overflow-hidden bg-slate-100 select-none ${
-        spacePressed || panToolActive
+        spacePressed || toolMode === "pan"
           ? "cursor-grab active:cursor-grabbing"
-          : pendingWire
+          : pendingWire || toolMode === "line" || toolMode === "rect" || toolMode === "circle"
           ? "cursor-crosshair"
+          : toolMode === "text"
+          ? "cursor-text"
           : "cursor-default"
       }`}
       onWheel={handleWheel}
@@ -702,6 +881,29 @@ export function WiringCanvas({
                 rx={4}
               />
               <WiringNodeSvgGroup node={node} monochrome={monochrome} />
+              {isSelected && selectedNodeIds.length === 1 && (
+                <rect
+                  x={node.x + node.width - 4}
+                  y={node.y + node.height - 4}
+                  width={9}
+                  height={9}
+                  rx={1.5}
+                  fill="#2563eb"
+                  stroke="#ffffff"
+                  strokeWidth={1.5}
+                  className="cursor-nwse-resize"
+                  onMouseDown={(re) => {
+                    re.stopPropagation();
+                    resizeRef.current = {
+                      nodeId: node.id,
+                      origW: node.width,
+                      origH: node.height,
+                      startWorld: clientToWorld(re.clientX, re.clientY),
+                      moved: false,
+                    };
+                  }}
+                />
+              )}
             </g>
           ))}
 
@@ -820,6 +1022,63 @@ export function WiringCanvas({
               stroke="#2563eb"
               strokeWidth={1.8}
               strokeDasharray="5 3"
+              pointerEvents="none"
+            />
+          )}
+
+          {/* Pratinjau Garis / Kotak / Lingkaran Bebas */}
+          {freeLineStart && (
+            <line
+              x1={freeLineStart.x}
+              y1={freeLineStart.y}
+              x2={
+                Math.abs(snap10(mouseWorld.x) - freeLineStart.x) <= 10
+                  ? freeLineStart.x
+                  : snap10(mouseWorld.x)
+              }
+              y2={
+                Math.abs(snap10(mouseWorld.y) - freeLineStart.y) <= 10
+                  ? freeLineStart.y
+                  : snap10(mouseWorld.y)
+              }
+              stroke="#0f172a"
+              strokeWidth={1.6}
+              strokeDasharray="4 3"
+              pointerEvents="none"
+            />
+          )}
+
+          {shapeDraft && shapeDraft.kind === "rect" && (
+            <rect
+              x={Math.min(shapeDraft.startX, shapeDraft.curX)}
+              y={Math.min(shapeDraft.startY, shapeDraft.curY)}
+              width={Math.max(10, Math.abs(shapeDraft.curX - shapeDraft.startX))}
+              height={Math.max(10, Math.abs(shapeDraft.curY - shapeDraft.startY))}
+              fill="none"
+              stroke="#2563eb"
+              strokeWidth={1.6}
+              strokeDasharray="4 3"
+              pointerEvents="none"
+            />
+          )}
+
+          {shapeDraft && shapeDraft.kind === "circle" && (
+            <circle
+              cx={
+                Math.min(shapeDraft.startX, shapeDraft.curX) +
+                Math.max(24, Math.abs(shapeDraft.curX - shapeDraft.startX), Math.abs(shapeDraft.curY - shapeDraft.startY)) / 2
+              }
+              cy={
+                Math.min(shapeDraft.startY, shapeDraft.curY) +
+                Math.max(24, Math.abs(shapeDraft.curX - shapeDraft.startX), Math.abs(shapeDraft.curY - shapeDraft.startY)) / 2
+              }
+              r={
+                Math.max(24, Math.abs(shapeDraft.curX - shapeDraft.startX), Math.abs(shapeDraft.curY - shapeDraft.startY)) / 2 - 2
+              }
+              fill="none"
+              stroke="#2563eb"
+              strokeWidth={1.6}
+              strokeDasharray="4 3"
               pointerEvents="none"
             />
           )}
@@ -944,16 +1203,20 @@ export function WiringCanvas({
         </div>
       )}
 
-      {/* Kontrol Navigasi Bawah Kiri (Mode Pan / Select) & Bawah Kanan (Zoom) */}
+      {/* Kontrol Navigasi & Alat Gambar Bawah Kiri */}
       <div
-        className="absolute bottom-3 left-3 z-20 flex items-center gap-1.5 bg-white/95 backdrop-blur-xs border border-slate-200 rounded-xl px-2.5 py-1.5 shadow-md text-[11px]"
+        className="absolute bottom-3 left-3 z-20 flex flex-wrap items-center gap-1 bg-white/95 backdrop-blur-xs border border-slate-200 rounded-xl px-2 py-1.5 shadow-md text-[11px]"
         onMouseDown={(e) => e.stopPropagation()}
       >
         <button
           type="button"
-          onClick={() => setPanToolActive(false)}
+          onClick={() => {
+            setFreeLineStart(null);
+            setShapeDraft(null);
+            setToolMode("select");
+          }}
           className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg font-bold cursor-pointer ${
-            !panToolActive ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"
+            toolMode === "select" ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"
           }`}
           title="Mode Pilih & Kabel"
         >
@@ -962,18 +1225,85 @@ export function WiringCanvas({
         </button>
         <button
           type="button"
-          onClick={() => setPanToolActive(true)}
+          onClick={() => {
+            setFreeLineStart(null);
+            setShapeDraft(null);
+            setToolMode("pan");
+          }}
           className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg font-bold cursor-pointer ${
-            panToolActive ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"
+            toolMode === "pan" ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"
           }`}
           title="Mode Geser Kanvas (atau tahan Spasi)"
         >
           <Hand className="w-3.5 h-3.5" />
           <span>Geser</span>
         </button>
-        <span className="hidden md:inline text-slate-400 pl-1">
-          • Klik pin ○ → pin ○ buat kabel • Double-klik ubah nama • Ctrl+C/V copy-paste antar proyek
-        </span>
+
+        <div className="h-4 w-px bg-slate-200 mx-0.5" />
+
+        <button
+          type="button"
+          onClick={() => {
+            setFreeLineStart(null);
+            setShapeDraft(null);
+            setToolMode("line");
+          }}
+          className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg font-bold cursor-pointer ${
+            toolMode === "line" ? "bg-blue-600 text-white" : "text-slate-700 hover:bg-slate-100"
+          }`}
+          title="Tarik Garis Lurus Bebas (klik awal -> klik akhir)"
+        >
+          <Minus className="w-3.5 h-3.5" />
+          <span>Garis</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setFreeLineStart(null);
+            setShapeDraft(null);
+            setToolMode("rect");
+          }}
+          className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg font-bold cursor-pointer ${
+            toolMode === "rect" ? "bg-blue-600 text-white" : "text-slate-700 hover:bg-slate-100"
+          }`}
+          title="Buat Kotak CAD (klik & seret atau klik 1x)"
+        >
+          <Square className="w-3.5 h-3.5" />
+          <span>Kotak</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setFreeLineStart(null);
+            setShapeDraft(null);
+            setToolMode("circle");
+          }}
+          className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg font-bold cursor-pointer ${
+            toolMode === "circle" ? "bg-blue-600 text-white" : "text-slate-700 hover:bg-slate-100"
+          }`}
+          title="Buat Lingkaran CAD (klik & seret atau klik 1x)"
+        >
+          <CircleIcon className="w-3.5 h-3.5" />
+          <span>Lingkaran</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setFreeLineStart(null);
+            setShapeDraft(null);
+            setToolMode("text");
+          }}
+          className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg font-bold cursor-pointer ${
+            toolMode === "text" ? "bg-blue-600 text-white" : "text-slate-700 hover:bg-slate-100"
+          }`}
+          title="Klik kanvas untuk menambah Teks sendiri"
+        >
+          <TypeIcon className="w-3.5 h-3.5" />
+          <span>Teks</span>
+        </button>
       </div>
 
       <div

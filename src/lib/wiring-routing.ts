@@ -82,6 +82,14 @@ export function computeOrthogonalWirePoints(
   if (!endpoints) return null;
   const { start, end, startSide, endSide } = endpoints;
 
+  if (wire.routing === "straight" && (!wire.waypoints || wire.waypoints.length === 0)) {
+    return {
+      points: [start, end],
+      labelPos: { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 - 5 },
+      endpoints,
+    };
+  }
+
   if (wire.waypoints && wire.waypoints.length > 0) {
     const pts = [start, ...wire.waypoints, end];
     const midIdx = Math.floor(pts.length / 2);

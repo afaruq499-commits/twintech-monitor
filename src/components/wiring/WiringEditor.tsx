@@ -13,6 +13,8 @@ import {
   FileDown,
   FolderKanban,
   Loader2,
+  Maximize2,
+  Minimize2,
   MoveHorizontal,
   Plus,
   Redo2,
@@ -93,7 +95,37 @@ export function WiringEditor({
   const [paletteCollapsed, setPaletteCollapsed] = useState(false);
   const [propertyCollapsed, setPropertyCollapsed] = useState(false);
   const [showSheetGuide, setShowSheetGuide] = useState(true);
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const monochromeCad = true;
+
+  const editorRootRef = useRef<HTMLDivElement>(null);
+
+  const toggleFullscreen = useCallback(() => {
+    setIsFullscreen((prev) => {
+      const next = !prev;
+      if (next) {
+        const el = editorRootRef.current;
+        if (el?.requestFullscreen) {
+          el.requestFullscreen().catch(() => {
+            // Fallback fixed viewport tetap aktif jika browser memblokir native fullscreen
+          });
+        }
+      } else if (typeof document !== "undefined" && document.fullscreenElement) {
+        document.exitFullscreen().catch(() => {});
+      }
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    const onFsChange = () => {
+      if (!document.fullscreenElement) {
+        setIsFullscreen((prev) => (prev ? false : prev));
+      }
+    };
+    document.addEventListener("fullscreenchange", onFsChange);
+    return () => document.removeEventListener("fullscreenchange", onFsChange);
+  }, []);
 
   // Clipboard lintas proyek
   const [hasClipboard, setHasClipboard] = useState(false);
@@ -597,7 +629,14 @@ export function WiringEditor({
   );
 
   return (
-    <div className="flex flex-col h-[calc(100vh-4rem)] min-h-[620px] bg-slate-50 rounded-2xl border border-slate-200 overflow-hidden shadow-xs">
+    <div
+      ref={editorRootRef}
+      className={
+        isFullscreen
+          ? "fixed inset-0 z-50 flex flex-col h-screen w-screen bg-slate-50 overflow-hidden"
+          : "flex flex-col h-[calc(100vh-4rem)] min-h-[620px] bg-slate-50 rounded-2xl border border-slate-200 overflow-hidden shadow-xs"
+      }
+    >
       {/* BAR ATAS UTAMA */}
       <header className="px-3.5 py-2 bg-white border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -784,6 +823,29 @@ export function WiringEditor({
 
           <button
             type="button"
+            onClick={toggleFullscreen}
+            title={isFullscreen ? "Keluar dari Mode Full Screen" : "Tampilan Full Screen (Area Kerja Penuh)"}
+            className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border text-xs font-bold cursor-pointer transition ${
+              isFullscreen
+                ? "bg-slate-800 border-slate-800 text-white hover:bg-slate-900"
+                : "bg-white border-slate-300 text-slate-800 hover:bg-slate-50"
+            }`}
+          >
+            {isFullscreen ? (
+              <>
+                <Minimize2 className="w-3.5 h-3.5" />
+                <span>Keluar Full Screen</span>
+              </>
+            ) : (
+              <>
+                <Maximize2 className="w-3.5 h-3.5" />
+                <span>Full Screen</span>
+              </>
+            )}
+          </button>
+
+          <button
+            type="button"
             onClick={() => setExportModalOpen(true)}
             className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs cursor-pointer"
           >
@@ -943,6 +1005,25 @@ export function WiringEditor({
               }),
               commit
             );
+          }}
+          onResizeNode={(nodeId, width, height, commit) => {
+            updateActiveSheet(
+              (s) => ({
+                ...s,
+                nodes: s.nodes.map((n) =>
+                  n.id === nodeId ? { ...n, width, height } : n
+                ),
+              }),
+              commit
+            );
+          }}
+          onCreateCustomNode={(newNode) => {
+            updateActiveSheet((s) => ({
+              ...s,
+              nodes: [...s.nodes, newNode],
+            }));
+            setSelectedNodeIds([newNode.id]);
+            setSelectedWireId(null);
           }}
           onUpdateNodeInline={(nodeId, patch) => {
             updateActiveSheet((s) => ({

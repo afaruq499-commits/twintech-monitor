@@ -30,7 +30,7 @@ import {
   WIRING_CIRCUIT_BLOCKS,
   WIRING_STARTER_TEMPLATES,
 } from "@/lib/wiring-templates";
-import type { WiringNode } from "@/lib/wiring-types";
+import type { WiringNode, WiringWire } from "@/lib/wiring-types";
 
 describe("Diagram Wiring Studio (Simbol, Plug & Play, Copy-Paste, PDF Vektor)", () => {
   it("memastikan seluruh katalog simbol standar & PDF Twintech menghasilkan primitif valid tanpa NaN", () => {
@@ -231,5 +231,99 @@ describe("Diagram Wiring Studio (Simbol, Plug & Play, Copy-Paste, PDF Vektor)", 
     expect(restored.sheets.length).toBe(3);
     expect(importWiringJson(jsonStr).titleBlock.dwgNo).toBe("26-MTM-1015");
     expect(typeof downloadWiringJson).toBe("function");
+  });
+
+  it("mendukung fitur gambar CAD bebas (garis lurus, kotak, lingkaran, teks) dan export ke SVG/PDF", () => {
+    const rectSym = WIRING_SYMBOLS.find((s) => s.id === "cad-rect");
+    const circleSym = WIRING_SYMBOLS.find((s) => s.id === "cad-circle");
+    const textSym = WIRING_SYMBOLS.find((s) => s.id === "text-label");
+    expect(rectSym).toBeDefined();
+    expect(circleSym).toBeDefined();
+    expect(textSym).toBeDefined();
+
+    const rectNode: WiringNode = {
+      id: "cad-rect-1",
+      symbolId: "cad-rect",
+      x: 120,
+      y: 120,
+      width: 180,
+      height: 90,
+      rotation: 0,
+      tag: "",
+      spec: "",
+      label: "KOTAK PANEL",
+      pins: [],
+    };
+    const circleNode: WiringNode = {
+      id: "cad-circle-1",
+      symbolId: "cad-circle",
+      x: 340,
+      y: 130,
+      width: 72,
+      height: 72,
+      rotation: 0,
+      tag: "",
+      spec: "",
+      label: "",
+      pins: [],
+    };
+    const textNode: WiringNode = {
+      id: "cad-text-1",
+      symbolId: "text-label",
+      x: 140,
+      y: 250,
+      width: 160,
+      height: 36,
+      rotation: 0,
+      tag: "CATATAN",
+      spec: "",
+      label: "AREA MOTOR AC",
+      pins: [],
+    };
+
+    expect(getNodePrimitives(rectNode).some((p) => p.kind === "rect")).toBe(true);
+    expect(getNodePrimitives(circleNode).some((p) => p.kind === "circle")).toBe(true);
+    expect(getNodePrimitives(textNode).some((p) => p.kind === "text")).toBe(true);
+
+    const straightWire: WiringWire = {
+      id: "line-free-1",
+      fromPoint: { x: 100, y: 120 },
+      toPoint: { x: 260, y: 200 },
+      routing: "straight",
+      wireNumber: "GARIS-BEB",
+      signalColor: "black",
+      lineStyle: "solid",
+      arrowEnd: "none",
+    };
+    const straightGeom = computeOrthogonalWirePoints(straightWire, []);
+    expect(straightGeom).not.toBeNull();
+    expect(straightGeom?.points).toEqual([
+      { x: 100, y: 120 },
+      { x: 260, y: 200 },
+    ]);
+    expect(straightGeom?.labelPos).toEqual({ x: 180, y: 155 });
+
+    const doc = WIRING_STARTER_TEMPLATES[0].build({
+      client: "PT TEST CAD",
+      dwgNo: "26-CAD-01",
+    });
+    doc.sheets[0].nodes.push(rectNode, circleNode, textNode);
+    doc.sheets[0].wires.push(straightWire);
+
+    const serialized = serializeWiringDocument(doc);
+    const parsed = deserializeWiringDocument(serialized);
+    expect(parsed.sheets[0].wires.find((w) => w.id === "line-free-1")?.routing).toBe("straight");
+    expect(parsed.sheets[0].nodes.some((n) => n.symbolId === "cad-rect")).toBe(true);
+    expect(parsed.sheets[0].nodes.some((n) => n.symbolId === "cad-circle")).toBe(true);
+
+    const svg = generateWiringSheetSvg(parsed, 0, { monochrome: true, autoFit: true });
+    expect(svg).toContain("AREA MOTOR AC");
+    expect(svg).toContain("KOTAK PANEL");
+    expect(svg).toContain("GARIS-BEB");
+
+    const pdfBytes = exportWiringDocumentToPdfBytes(parsed, { monochrome: true, autoFit: true });
+    const pdfText = Buffer.from(pdfBytes).toString("latin1");
+    expect(pdfText.startsWith("%PDF-1.4")).toBe(true);
+    expect(pdfText.trim().endsWith("%%EOF")).toBe(true);
   });
 });

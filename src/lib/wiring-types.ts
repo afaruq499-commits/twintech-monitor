@@ -12,6 +12,8 @@ export type WireSignalColor =
 
 export type WireLineStyle = "solid" | "dashed";
 
+export type WireRoutingMode = "orthogonal" | "straight";
+
 export type WireArrowEnd = "none" | "arrow";
 
 export interface TerminalDefinition {
@@ -71,6 +73,7 @@ export interface WiringWire {
   wireNumber: string;
   signalColor: WireSignalColor;
   lineStyle: WireLineStyle;
+  routing?: WireRoutingMode;
   arrowEnd: WireArrowEnd;
   /** Tampilkan titik sambung T-junction di awal/akhir kawat */
   showStartDot?: boolean;

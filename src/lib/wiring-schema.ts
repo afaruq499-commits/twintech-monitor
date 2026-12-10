@@ -47,6 +47,7 @@ export const wiringWireSchema = z.object({
     .enum(["black", "red", "blue", "brown", "green", "orange"])
     .default("black"),
   lineStyle: z.enum(["solid", "dashed"]).default("solid"),
+  routing: z.enum(["orthogonal", "straight"]).optional(),
   arrowEnd: z.enum(["none", "arrow"]).default("none"),
   showStartDot: z.boolean().optional(),
   showEndDot: z.boolean().optional(),

@@ -663,6 +663,34 @@ export const WIRING_SYMBOLS: SymbolDefinition[] = [
   // 5. AREA PANEL & CATATAN TEKS
   // =====================================================================
   {
+    id: "cad-rect",
+    name: "Kotak CAD (Solid / Blok Perangkat)",
+    shortName: "Kotak CAD",
+    category: "annotation",
+    description: "Buat kotak bebas ukuran sesuai tarikan untuk blok komponen atau batas gambar.",
+    defaultWidth: 140,
+    defaultHeight: 80,
+    defaultTag: "",
+    defaultSpec: "",
+    defaultLabel: "",
+    resizableWidth: true,
+    resizableHeight: true,
+  },
+  {
+    id: "cad-circle",
+    name: "Lingkaran CAD",
+    shortName: "Lingkaran",
+    category: "annotation",
+    description: "Buat lingkaran bebas ukuran untuk simbol kustom, lubang, atau penanda.",
+    defaultWidth: 60,
+    defaultHeight: 60,
+    defaultTag: "",
+    defaultSpec: "",
+    defaultLabel: "",
+    resizableWidth: true,
+    resizableHeight: true,
+  },
+  {
     id: "enclosure-zone",
     name: "Kotak Zona Panel (Garis Putus-Putus)",
     shortName: "Zona Panel",
@@ -1839,7 +1867,45 @@ function buildUnrotatedPrimitives(
       return out;
     }
 
-    // ---------- 5. ZONA & CATATAN ----------
+    // ---------- 5. ZONA & CATATAN & BENTUK BEBAS ----------
+    case "cad-rect": {
+      out.push({
+        kind: "rect",
+        x: 0,
+        y: 0,
+        width: w,
+        height: h,
+        stroke: ink,
+        fill: "none",
+        strokeWidth: 1.5,
+        dashed: node.spec.toLowerCase().includes("putus") || node.spec.toLowerCase().includes("dash"),
+      });
+      if (node.tag) {
+        out.push({ kind: "text", x: 6, y: 14, text: node.tag, fontSize: 8.5, fontWeight: "bold", color: ink });
+      }
+      if (node.label) {
+        out.push({ kind: "text", x: cx, y: cy + 3, text: node.label, fontSize: 8, anchor: "middle", color: subInk });
+      }
+      return out;
+    }
+
+    case "cad-circle": {
+      const r = Math.max(4, Math.min(w, h) / 2 - 2);
+      out.push({
+        kind: "circle",
+        cx,
+        cy,
+        r,
+        stroke: ink,
+        fill: "none",
+        strokeWidth: 1.5,
+      });
+      if (node.tag) {
+        out.push({ kind: "text", x: cx, y: cy + 3, text: node.tag, fontSize: 8.5, fontWeight: "bold", anchor: "middle", color: ink });
+      }
+      return out;
+    }
+
     case "enclosure-zone": {
       out.push({ kind: "rect", x: 0, y: 0, width: w, height: h, stroke: ink, fill: "none", strokeWidth: 1.4, dashed: true });
       out.push({ kind: "text", x: w - 12, y: 18, text: node.tag || "ON OPERATIONAL PANEL", fontSize: 8.5, fontWeight: "bold", anchor: "end", color: ink });
