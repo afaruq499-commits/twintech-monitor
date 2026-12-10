@@ -502,7 +502,7 @@ export const WIRING_SYMBOLS: SymbolDefinition[] = [
     category: "plc_drive",
     description: "Kartu Input PLC vertikal (FX5U-32MR INPUT / KV-B16XC). Edit label X000..X017 dengan mudah.",
     defaultWidth: 150,
-    defaultHeight: 588,
+    defaultHeight: 652,
     defaultTag: "FX5U-32MR",
     defaultSpec: "INPUT",
     defaultLabel: "S/S",
@@ -516,7 +516,7 @@ export const WIRING_SYMBOLS: SymbolDefinition[] = [
     category: "plc_drive",
     description: "Kartu Output PLC vertikal (FX5U-80MT OUTPUT / KV-B16RC). Terminal Y/R di kanan atau flip ke kiri.",
     defaultWidth: 150,
-    defaultHeight: 332,
+    defaultHeight: 364,
     defaultTag: "FX5U-32MR",
     defaultSpec: "OUTPUT",
     defaultLabel: "COM",
@@ -984,18 +984,18 @@ export function getUnrotatedTerminals(node: WiringNode): TerminalDefinition[] {
       ];
     case "servo-drive":
       return [
-        { id: "L1", label: "L1", rx: 0, ry: 24, side: "left" },
-        { id: "L2", label: "L2", rx: 0, ry: 40, side: "left" },
-        { id: "L3", label: "L3", rx: 0, ry: 56, side: "left" },
-        { id: "L1C", label: "L1C", rx: 0, ry: 74, side: "left" },
-        { id: "L2C", label: "L2C", rx: 0, ry: 90, side: "left" },
-        { id: "PE-IN", label: "PE", rx: 0, ry: 112, side: "left" },
-        { id: "CN1", label: "CN1", rx: 0, ry: 170, side: "left" },
-        { id: "U", label: "U", rx: bw, ry: 24, side: "right" },
-        { id: "V", label: "V", rx: bw, ry: 40, side: "right" },
-        { id: "W", label: "W", rx: bw, ry: 56, side: "right" },
-        { id: "PE-OUT", label: "PE", rx: bw, ry: 72, side: "right" },
-        { id: "CN2A", label: "CN2A", rx: bw, ry: 120, side: "right" },
+        { id: "L1", label: "L1", rx: 0, ry: 44, side: "left" },
+        { id: "L2", label: "L2", rx: 0, ry: 60, side: "left" },
+        { id: "L3", label: "L3", rx: 0, ry: 76, side: "left" },
+        { id: "L1C", label: "L1C", rx: 0, ry: 94, side: "left" },
+        { id: "L2C", label: "L2C", rx: 0, ry: 110, side: "left" },
+        { id: "PE-IN", label: "PE", rx: 0, ry: 132, side: "left" },
+        { id: "CN1", label: "CN1", rx: 0, ry: 174, side: "left" },
+        { id: "U", label: "U", rx: bw, ry: 44, side: "right" },
+        { id: "V", label: "V", rx: bw, ry: 60, side: "right" },
+        { id: "W", label: "W", rx: bw, ry: 76, side: "right" },
+        { id: "PE-OUT", label: "PE", rx: bw, ry: 92, side: "right" },
+        { id: "CN2A", label: "CN2A", rx: bw, ry: 136, side: "right" },
       ];
     case "safety-g9sa": {
       const leftLabels = ["A1", "A2", "31", "32", "13", "23", "33", "41"];
@@ -1113,7 +1113,7 @@ export function getUnrotatedTerminals(node: WiringNode): TerminalDefinition[] {
   }
 }
 
-export const PLC_PIN_PITCH = 32;
+export const PLC_PIN_PITCH = 36;
 
 export function computePlcStep(height: number, pinCount: number): number {
   const usable = Math.max(80, height - 76);
@@ -1305,9 +1305,9 @@ function buildUnrotatedPrimitives(
       out.push({ kind: "text", x: 20, y: ay2 + 3, text: "N", fontSize: 7, fontWeight: "bold", color: ink });
       out.push({ kind: "text", x: w - 20, y: ay1 + 3, text: "V+", fontSize: 7, fontWeight: "bold", anchor: "end", color: ink });
       out.push({ kind: "text", x: w - 20, y: ay2 + 3, text: "V-", fontSize: 7, fontWeight: "bold", anchor: "end", color: ink });
-      out.push({ kind: "text", x: cx, y: Math.round(h * 0.45), text: node.label || "DC24V", fontSize: 8, fontWeight: "bold", anchor: "middle", color: ink });
-      out.push({ kind: "text", x: cx, y: Math.round(h * 0.68), text: "24VDC", fontSize: 6.8, anchor: "middle", color: subInk });
-      drawTopLabels(out, cx, -4, node.tag, node.spec, ink, subInk);
+      out.push({ kind: "text", x: cx, y: Math.round(h * 0.48), text: node.label || "DC24V", fontSize: 8, fontWeight: "bold", anchor: "middle", color: ink });
+      out.push({ kind: "text", x: cx, y: Math.round(h * 0.65), text: "24VDC", fontSize: 6.5, anchor: "middle", color: subInk });
+      drawTopLabels(out, cx, -5, node.tag, node.spec, ink, subInk);
       return out;
     }
 
@@ -1322,7 +1322,7 @@ function buildUnrotatedPrimitives(
         out.push({ kind: "circle", cx: cx, cy: py, r: 4.5, stroke: ink, fill: "#ffffff", strokeWidth: 1.2 });
         out.push({ kind: "text", x: 18, y: py + 3, text: p.pinCode, fontSize: 7, fontWeight: "bold", color: ink });
         if (p.deviceName) {
-          out.push({ kind: "text", x: w - 18, y: py + 3, text: p.deviceName, fontSize: 6.8, anchor: "end", color: subInk });
+          out.push({ kind: "text", x: w + 6, y: py - 5, text: p.deviceName, fontSize: 6.8, anchor: "start", color: subInk });
         }
       });
       return out;
@@ -1347,7 +1347,7 @@ function buildUnrotatedPrimitives(
         strokeWidth: 1,
         closed: true,
       });
-      out.push({ kind: "text", x: cx - 3, y: cy - 5, text: node.tag || "P24V2", fontSize: 8, fontWeight: "bold", anchor: "middle", color: ink });
+      out.push({ kind: "text", x: cx - 3, y: cy - 6, text: node.tag || "P24V2", fontSize: 8, fontWeight: "bold", anchor: "middle", color: ink });
       if (node.spec) {
         out.push({ kind: "text", x: cx - 3, y: cy + 12, text: node.spec, fontSize: 7, anchor: "middle", color: subInk });
       }
@@ -1362,7 +1362,7 @@ function buildUnrotatedPrimitives(
       out.push({ kind: "circle", cx: 22, cy, r: 1.8, stroke: ink, fill: ink, strokeWidth: 1 });
       out.push({ kind: "circle", cx: 48, cy, r: 1.8, stroke: ink, fill: ink, strokeWidth: 1 });
       drawPinSideNumbers(out, 15, 55, cy + 11, node.spec, subInk);
-      drawTopLabels(out, cx, 4, node.tag, "", ink, subInk);
+      drawTopLabels(out, cx, 1, node.tag, "", ink, subInk);
       return out;
     }
 
@@ -1372,31 +1372,31 @@ function buildUnrotatedPrimitives(
       out.push({ kind: "line", x1: 44, y1: cy - 9, x2: 44, y2: cy + 4, stroke: ink, strokeWidth: 1.4 });
       out.push({ kind: "line", x1: 22, y1: cy + 1, x2: 48, y2: cy - 7, stroke: ink, strokeWidth: 1.6 });
       drawPinSideNumbers(out, 15, 55, cy + 11, node.spec, subInk);
-      drawTopLabels(out, cx, 4, node.tag, "", ink, subInk);
+      drawTopLabels(out, cx, 1, node.tag, "", ink, subInk);
       return out;
     }
 
     case "pb-no": {
       out.push({ kind: "line", x1: 0, y1: cy, x2: 22, y2: cy, stroke: ink, strokeWidth: 1.5 });
       out.push({ kind: "line", x1: 48, y1: cy, x2: w, y2: cy, stroke: ink, strokeWidth: 1.5 });
-      out.push({ kind: "line", x1: 22, y1: cy, x2: 46, y2: cy - 9, stroke: ink, strokeWidth: 1.6 });
-      // Plunger T pushbutton dari bawah/atas
-      out.push({ kind: "line", x1: cx, y1: cy - 4, x2: cx, y2: cy - 16, stroke: ink, strokeWidth: 1.2, dashed: true });
-      out.push({ kind: "line", x1: cx - 7, y1: cy - 16, x2: cx + 7, y2: cy - 16, stroke: ink, strokeWidth: 1.5 });
+      out.push({ kind: "line", x1: 22, y1: cy, x2: 46, y2: cy - 7, stroke: ink, strokeWidth: 1.6 });
+      // Plunger T pushbutton di atas kontak dengan ruang label lega
+      out.push({ kind: "line", x1: cx, y1: cy - 3.5, x2: cx, y2: cy - 12, stroke: ink, strokeWidth: 1.2, dashed: true });
+      out.push({ kind: "line", x1: cx - 7, y1: cy - 12, x2: cx + 7, y2: cy - 12, stroke: ink, strokeWidth: 1.5 });
       drawPinSideNumbers(out, 15, 55, cy + 11, node.spec, subInk);
-      drawTopLabels(out, cx, -1, node.tag, "", ink, subInk);
+      drawTopLabels(out, cx, -3, node.tag, "", ink, subInk);
       return out;
     }
 
     case "pb-nc": {
       out.push({ kind: "line", x1: 0, y1: cy, x2: 22, y2: cy, stroke: ink, strokeWidth: 1.5 });
       out.push({ kind: "line", x1: 48, y1: cy, x2: w, y2: cy, stroke: ink, strokeWidth: 1.5 });
-      out.push({ kind: "line", x1: 44, y1: cy - 9, x2: 44, y2: cy + 4, stroke: ink, strokeWidth: 1.4 });
+      out.push({ kind: "line", x1: 44, y1: cy - 8, x2: 44, y2: cy + 4, stroke: ink, strokeWidth: 1.4 });
       out.push({ kind: "line", x1: 22, y1: cy, x2: 48, y2: cy - 6, stroke: ink, strokeWidth: 1.6 });
-      out.push({ kind: "line", x1: cx, y1: cy - 3, x2: cx, y2: cy - 16, stroke: ink, strokeWidth: 1.2, dashed: true });
-      out.push({ kind: "line", x1: cx - 7, y1: cy - 16, x2: cx + 7, y2: cy - 16, stroke: ink, strokeWidth: 1.5 });
+      out.push({ kind: "line", x1: cx, y1: cy - 3, x2: cx, y2: cy - 12, stroke: ink, strokeWidth: 1.2, dashed: true });
+      out.push({ kind: "line", x1: cx - 7, y1: cy - 12, x2: cx + 7, y2: cy - 12, stroke: ink, strokeWidth: 1.5 });
       drawPinSideNumbers(out, 15, 55, cy + 11, node.spec, subInk);
-      drawTopLabels(out, cx, -1, node.tag, "", ink, subInk);
+      drawTopLabels(out, cx, -3, node.tag, "", ink, subInk);
       return out;
     }
 
@@ -1405,11 +1405,11 @@ function buildUnrotatedPrimitives(
       out.push({ kind: "line", x1: 48, y1: cy, x2: w, y2: cy, stroke: ink, strokeWidth: 1.5 });
       out.push({ kind: "line", x1: 45, y1: cy - 7, x2: 45, y2: cy + 5, stroke: ink, strokeWidth: 1.4 });
       out.push({ kind: "line", x1: 22, y1: cy, x2: 48, y2: cy - 5, stroke: ink, strokeWidth: 1.6 });
-      out.push({ kind: "line", x1: cx, y1: cy - 3, x2: cx, y2: cy - 13, stroke: ink, strokeWidth: 1.2, dashed: true });
+      out.push({ kind: "line", x1: cx, y1: cy - 3, x2: cx, y2: cy - 11, stroke: ink, strokeWidth: 1.2, dashed: true });
       // Kepala jamur E-Stop
-      out.push({ kind: "polygon", points: [[cx - 9, cy - 13], [cx + 9, cy - 13], [cx + 6, cy - 20], [cx - 6, cy - 20]], stroke: ink, fill: "#ffffff", strokeWidth: 1.4, closed: true });
+      out.push({ kind: "polygon", points: [[cx - 9, cy - 11], [cx + 9, cy - 11], [cx + 6, cy - 17], [cx - 6, cy - 17]], stroke: ink, fill: "#ffffff", strokeWidth: 1.4, closed: true });
       drawPinSideNumbers(out, 15, 55, cy + 11, node.spec, subInk);
-      drawTopLabels(out, cx, -5, node.tag, "", ink, subInk);
+      drawTopLabels(out, cx, -7, node.tag, "", ink, subInk);
       return out;
     }
 
@@ -1417,16 +1417,16 @@ function buildUnrotatedPrimitives(
     case "key-switch": {
       out.push({ kind: "line", x1: 0, y1: cy, x2: 22, y2: cy, stroke: ink, strokeWidth: 1.5 });
       out.push({ kind: "line", x1: 48, y1: cy, x2: w, y2: cy, stroke: ink, strokeWidth: 1.5 });
-      out.push({ kind: "line", x1: 22, y1: cy, x2: 46, y2: cy - 8, stroke: ink, strokeWidth: 1.6 });
-      out.push({ kind: "line", x1: cx, y1: cy - 4, x2: cx, y2: cy - 13, stroke: ink, strokeWidth: 1.1, dashed: true });
+      out.push({ kind: "line", x1: 22, y1: cy, x2: 46, y2: cy - 7, stroke: ink, strokeWidth: 1.6 });
+      out.push({ kind: "line", x1: cx, y1: cy - 3.5, x2: cx, y2: cy - 12, stroke: ink, strokeWidth: 1.1, dashed: true });
       if (node.symbolId === "key-switch") {
-        out.push({ kind: "circle", cx: cx + 4, cy: cy - 14, r: 3.2, stroke: ink, fill: "#ffffff", strokeWidth: 1.3 });
-        out.push({ kind: "line", x1: cx - 5, y1: cy - 14, x2: cx + 1, y2: cy - 14, stroke: ink, strokeWidth: 1.3 });
+        out.push({ kind: "circle", cx: cx + 4, cy: cy - 13, r: 2.8, stroke: ink, fill: "#ffffff", strokeWidth: 1.3 });
+        out.push({ kind: "line", x1: cx - 5, y1: cy - 13, x2: cx + 1, y2: cy - 13, stroke: ink, strokeWidth: 1.3 });
       } else {
-        out.push({ kind: "line", x1: cx - 6, y1: cy - 12, x2: cx + 6, y2: cy - 16, stroke: ink, strokeWidth: 1.5 });
+        out.push({ kind: "line", x1: cx - 5, y1: cy - 11, x2: cx + 5, y2: cy - 14, stroke: ink, strokeWidth: 1.5 });
       }
       drawPinSideNumbers(out, 15, 55, cy + 11, node.spec, subInk);
-      drawTopLabels(out, cx, -8, node.tag, "", ink, subInk);
+      drawTopLabels(out, cx, -5, node.tag, "", ink, subInk);
       return out;
     }
 
@@ -1447,45 +1447,48 @@ function buildUnrotatedPrimitives(
       out.push({ kind: "text", x: 11, y: cy + 10, text: node.label || "13", fontSize: 6.5, anchor: "middle", color: subInk });
       out.push({ kind: "text", x: 66, y: yTop - 3, text: parts[0] || "14", fontSize: 6.5, anchor: "middle", color: subInk });
       out.push({ kind: "text", x: 66, y: yBot + 10, text: parts[1] || "24", fontSize: 6.5, anchor: "middle", color: subInk });
-      drawTopLabels(out, cx, -8, node.tag, "", ink, subInk);
+      drawTopLabels(out, cx, -9, node.tag, "", ink, subInk);
       return out;
     }
 
     case "sensor-prox":
     case "sensor-photo":
     case "sensor-reed": {
-      // Kontak NO di garis kawat + kepala sensor belah ketupat di bawahnya (sesuai PDF Twintech)
+      // Kontak NO di garis kawat + kepala sensor belah ketupat ringkas di bawahnya
       out.push({ kind: "line", x1: 0, y1: cy, x2: 22, y2: cy, stroke: ink, strokeWidth: 1.5 });
       out.push({ kind: "line", x1: 48, y1: cy, x2: w, y2: cy, stroke: ink, strokeWidth: 1.5 });
-      out.push({ kind: "line", x1: 22, y1: cy, x2: 46, y2: cy - 8, stroke: ink, strokeWidth: 1.6 });
-      out.push({ kind: "line", x1: cx, y1: cy - 4, x2: cx, y2: cy + 3, stroke: ink, strokeWidth: 1.1, dashed: true });
-      const dy = cy + 9;
+      out.push({ kind: "line", x1: 22, y1: cy, x2: 46, y2: cy - 7, stroke: ink, strokeWidth: 1.6 });
+      out.push({ kind: "line", x1: cx, y1: cy - 3.5, x2: cx, y2: cy - 0.7, stroke: ink, strokeWidth: 1.1, dashed: true });
+      const dy = cy + 3.5;
       out.push({
         kind: "polygon",
-        points: [[cx, dy - 6], [cx + 7, dy], [cx, dy + 6], [cx - 7, dy]],
+        points: [[cx, dy - 4.2], [cx + 5.5, dy], [cx, dy + 4.2], [cx - 5.5, dy]],
         stroke: ink,
         fill: "#ffffff",
         strokeWidth: 1.3,
         closed: true,
       });
       if (node.symbolId === "sensor-prox") {
-        out.push({ kind: "line", x1: cx - 3, y1: dy - 1.5, x2: cx + 3, y2: dy - 1.5, stroke: ink, strokeWidth: 1.0 });
-        out.push({ kind: "line", x1: cx - 3, y1: dy + 1.5, x2: cx + 3, y2: dy + 1.5, stroke: ink, strokeWidth: 1.0 });
+        out.push({ kind: "line", x1: cx - 2.4, y1: dy - 1.1, x2: cx + 2.4, y2: dy - 1.1, stroke: ink, strokeWidth: 1.0 });
+        out.push({ kind: "line", x1: cx - 2.4, y1: dy + 1.1, x2: cx + 2.4, y2: dy + 1.1, stroke: ink, strokeWidth: 1.0 });
       } else if (node.symbolId === "sensor-photo") {
-        out.push({ kind: "circle", cx, cy: dy, r: 2.2, stroke: ink, fill: ink, strokeWidth: 1 });
+        out.push({ kind: "circle", cx, cy: dy, r: 1.6, stroke: ink, fill: ink, strokeWidth: 1 });
       } else {
-        out.push({ kind: "line", x1: cx - 3.5, y1: dy, x2: cx + 3.5, y2: dy - 2, stroke: ink, strokeWidth: 1.1 });
+        out.push({ kind: "line", x1: cx - 2.6, y1: dy + 0.5, x2: cx + 2.6, y2: dy - 1.2, stroke: ink, strokeWidth: 1.1 });
       }
-      drawTopLabels(out, cx, 3, node.tag, "", ink, subInk);
+      drawTopLabels(out, cx, 2, node.tag, "", ink, subInk);
       return out;
     }
 
     case "limit-sw": {
       out.push({ kind: "line", x1: 0, y1: cy, x2: 22, y2: cy, stroke: ink, strokeWidth: 1.5 });
       out.push({ kind: "line", x1: 48, y1: cy, x2: w, y2: cy, stroke: ink, strokeWidth: 1.5 });
-      out.push({ kind: "line", x1: 22, y1: cy, x2: 46, y2: cy - 9, stroke: ink, strokeWidth: 1.6 });
-      out.push({ kind: "circle", cx: cx + 2, cy: cy - 14, r: 3.5, stroke: ink, fill: "#ffffff", strokeWidth: 1.3 });
-      drawTopLabels(out, cx, -1, node.tag, node.spec, ink, subInk);
+      out.push({ kind: "line", x1: 22, y1: cy, x2: 46, y2: cy - 8, stroke: ink, strokeWidth: 1.6 });
+      out.push({ kind: "circle", cx: cx + 2, cy: cy - 12, r: 3, stroke: ink, fill: "#ffffff", strokeWidth: 1.3 });
+      drawTopLabels(out, cx, -5, node.tag, "", ink, subInk);
+      if (node.spec) {
+        out.push({ kind: "text", x: 55, y: cy + 11, text: node.spec, fontSize: 6.5, anchor: "middle", color: subInk });
+      }
       return out;
     }
 
@@ -1495,7 +1498,7 @@ function buildUnrotatedPrimitives(
       out.push({ kind: "line", x1: 50, y1: cy, x2: w, y2: cy, stroke: ink, strokeWidth: 1.5 });
       out.push({ kind: "rect", x: 20, y: cy - 9, width: 30, height: 18, stroke: ink, fill: "#ffffff", strokeWidth: 1.6 });
       drawPinSideNumbers(out, 12, 58, cy - 3, node.spec || "A1 - A2", subInk);
-      drawTopLabels(out, cx, 4, node.tag, "", ink, subInk);
+      drawTopLabels(out, cx, 1, node.tag, "", ink, subInk);
       return out;
     }
 
@@ -1504,7 +1507,7 @@ function buildUnrotatedPrimitives(
       out.push({ kind: "line", x1: 52, y1: cy, x2: w, y2: cy, stroke: ink, strokeWidth: 1.5 });
       out.push({ kind: "rect", x: 18, y: cy - 9, width: 34, height: 18, stroke: ink, fill: "#ffffff", strokeWidth: 1.6 });
       out.push({ kind: "line", x1: 22, y1: cy + 9, x2: 48, y2: cy - 9, stroke: ink, strokeWidth: 1.3 });
-      drawTopLabels(out, cx, 4, node.tag, node.spec, ink, subInk);
+      drawTopLabels(out, cx, node.spec ? -2 : 1, node.tag, node.spec, ink, subInk);
       return out;
     }
 
@@ -1540,12 +1543,12 @@ function buildUnrotatedPrimitives(
     }
 
     case "pilot-lamp": {
-      out.push({ kind: "line", x1: 0, y1: cy, x2: cx - 10, y2: cy, stroke: ink, strokeWidth: 1.5 });
-      out.push({ kind: "line", x1: cx + 10, y1: cy, x2: w, y2: cy, stroke: ink, strokeWidth: 1.5 });
-      out.push({ kind: "circle", cx, cy, r: 10, stroke: ink, fill: "#ffffff", strokeWidth: 1.6 });
-      out.push({ kind: "line", x1: cx - 7, y1: cy - 7, x2: cx + 7, y2: cy + 7, stroke: ink, strokeWidth: 1.3 });
-      out.push({ kind: "line", x1: cx - 7, y1: cy + 7, x2: cx + 7, y2: cy - 7, stroke: ink, strokeWidth: 1.3 });
-      drawTopLabels(out, cx, 3, node.tag, "", ink, subInk);
+      out.push({ kind: "line", x1: 0, y1: cy, x2: cx - 9, y2: cy, stroke: ink, strokeWidth: 1.5 });
+      out.push({ kind: "line", x1: cx + 9, y1: cy, x2: w, y2: cy, stroke: ink, strokeWidth: 1.5 });
+      out.push({ kind: "circle", cx, cy, r: 9, stroke: ink, fill: "#ffffff", strokeWidth: 1.6 });
+      out.push({ kind: "line", x1: cx - 6.2, y1: cy - 6.2, x2: cx + 6.2, y2: cy + 6.2, stroke: ink, strokeWidth: 1.3 });
+      out.push({ kind: "line", x1: cx - 6.2, y1: cy + 6.2, x2: cx + 6.2, y2: cy - 6.2, stroke: ink, strokeWidth: 1.3 });
+      drawTopLabels(out, cx, 1, node.tag, "", ink, subInk);
       return out;
     }
 
@@ -1555,13 +1558,13 @@ function buildUnrotatedPrimitives(
       out.push({ kind: "line", x1: cx - 12, y1: cy + 2, x2: cx + 12, y2: cy + 2, stroke: ink, strokeWidth: 1.6 });
       out.push({
         kind: "polygon",
-        points: [[cx - 11, cy + 2], [cx - 9, cy - 8], [cx - 4, cy - 12], [cx + 4, cy - 12], [cx + 9, cy - 8], [cx + 11, cy + 2]],
+        points: [[cx - 10, cy + 2], [cx - 8, cy - 7], [cx - 3.5, cy - 11], [cx + 3.5, cy - 11], [cx + 8, cy - 7], [cx + 10, cy + 2]],
         stroke: ink,
         fill: "#ffffff",
         strokeWidth: 1.5,
         closed: true,
       });
-      drawTopLabels(out, cx, 1, node.tag, "", ink, subInk);
+      drawTopLabels(out, cx, -1, node.tag, "", ink, subInk);
       return out;
     }
 
@@ -1570,10 +1573,10 @@ function buildUnrotatedPrimitives(
       const y2 = Math.round(h * 0.65);
       out.push({ kind: "line", x1: 0, y1, x2: 24, y2: y1, stroke: ink, strokeWidth: 1.4 });
       out.push({ kind: "line", x1: 0, y1: y2, x2: 24, y2, stroke: ink, strokeWidth: 1.4 });
-      out.push({ kind: "rect", x: 24, y: 6, width: 22, height: h - 12, stroke: ink, fill: "#ffffff", strokeWidth: 1.5 });
+      out.push({ kind: "rect", x: 24, y: 8, width: 22, height: h - 14, stroke: ink, fill: "#ffffff", strokeWidth: 1.5 });
       out.push({ kind: "circle", cx: 35, cy: y1, r: 2.5, stroke: ink, fill: "none", strokeWidth: 1.2 });
       out.push({ kind: "circle", cx: 35, cy: y2, r: 2.5, stroke: ink, fill: "none", strokeWidth: 1.2 });
-      drawTopLabels(out, 35, 1, node.tag, "", ink, subInk);
+      drawTopLabels(out, 35, -2, node.tag, "", ink, subInk);
       return out;
     }
 
@@ -1741,7 +1744,7 @@ function buildUnrotatedPrimitives(
         out.push({ kind: "text", x: 24, y: py - 2, text: p.pinCode, fontSize: 7.5, fontWeight: "bold", color: ink });
         out.push({ kind: "text", x: 24, y: py + 9, text: p.contactTag || "V+/COM", fontSize: 6.5, color: subInk });
         if (p.deviceName) {
-          out.push({ kind: "text", x: w + 6, y: py + 3, text: p.deviceName, fontSize: 7, fontWeight: "bold", color: ink });
+          out.push({ kind: "text", x: w + 6, y: py - 5, text: p.deviceName, fontSize: 7, fontWeight: "bold", color: ink });
         }
       });
       return out;
@@ -1754,7 +1757,7 @@ function buildUnrotatedPrimitives(
       out.push({ kind: "line", x1: 0, y1: ay2, x2: 18, y2: ay2, stroke: ink, strokeWidth: 1.4 });
       out.push({ kind: "rect", x: 18, y: 8, width: w - 26, height: h - 16, stroke: ink, fill: "#ffffff", strokeWidth: 1.6 });
       out.push({ kind: "rect", x: 26, y: 14, width: w - 42, height: h - 28, stroke: ink, fill: "#ffffff", strokeWidth: 1.1 });
-      drawTopLabels(out, cx + 5, -4, node.tag, node.spec, ink, subInk);
+      drawTopLabels(out, cx + 5, -5, node.tag, node.spec, ink, subInk);
       return out;
     }
 
@@ -1812,19 +1815,19 @@ function buildUnrotatedPrimitives(
     }
 
     case "servo-drive": {
-      out.push({ kind: "rect", x: 14, y: 16, width: w - 28, height: h - 22, stroke: ink, fill: "#ffffff", strokeWidth: 1.6 });
-      out.push({ kind: "line", x1: 14, y1: 30, x2: w - 14, y2: 30, stroke: ink, strokeWidth: 1.1 });
-      out.push({ kind: "text", x: cx, y: 11, text: node.tag || "SA1", fontSize: 8.5, fontWeight: "bold", anchor: "middle", color: ink });
+      out.push({ kind: "rect", x: 14, y: 14, width: w - 28, height: h - 20, stroke: ink, fill: "#ffffff", strokeWidth: 1.6 });
+      out.push({ kind: "line", x1: 14, y1: 32, x2: w - 14, y2: 32, stroke: ink, strokeWidth: 1.1 });
+      out.push({ kind: "text", x: cx, y: 9, text: node.tag || "SA1", fontSize: 8.5, fontWeight: "bold", anchor: "middle", color: ink });
       out.push({ kind: "text", x: cx, y: 26, text: node.spec || "SC3-03AAD10", fontSize: 7, fontWeight: "bold", anchor: "middle", color: ink });
       const leftPins: [string, number][] = [
-        ["L1", 24], ["L2", 40], ["L3", 56], ["L1C", 74], ["L2C", 90], ["PE", 112], ["CN1", 170],
+        ["L1", 44], ["L2", 60], ["L3", 76], ["L1C", 94], ["L2C", 110], ["PE", 132], ["CN1", 174],
       ];
       leftPins.forEach(([lbl, py]) => {
         out.push({ kind: "line", x1: 0, y1: py, x2: 14, y2: py, stroke: ink, strokeWidth: 1.3 });
         out.push({ kind: "text", x: 18, y: py + 3, text: lbl, fontSize: 6.8, fontWeight: "bold", color: ink });
       });
       const rightPins: [string, number][] = [
-        ["U", 24], ["V", 40], ["W", 56], ["PE", 72], ["CN2A", 120],
+        ["U", 44], ["V", 60], ["W", 76], ["PE", 92], ["CN2A", 136],
       ];
       rightPins.forEach(([lbl, py]) => {
         out.push({ kind: "line", x1: w - 14, y1: py, x2: w, y2: py, stroke: ink, strokeWidth: 1.3 });
@@ -1862,7 +1865,7 @@ function buildUnrotatedPrimitives(
         out.push({ kind: "rect", x: w - 38, y: py - 6, width: 12, height: 12, stroke: ink, fill: "#ffffff", strokeWidth: 1.1 });
         out.push({ kind: "line", x1: 0, y1: py, x2: 40, y2: py, stroke: ink, strokeWidth: 1.2 });
         out.push({ kind: "text", x: 56, y: py + 3, text: p.pinCode, fontSize: 6.8, fontWeight: "bold", color: ink });
-        out.push({ kind: "text", x: -6, y: py + 3, text: p.deviceName, fontSize: 6.8, fontWeight: "bold", anchor: "end", color: ink });
+        out.push({ kind: "text", x: -6, y: py - 5, text: p.deviceName, fontSize: 6.8, fontWeight: "bold", anchor: "end", color: ink });
       });
       return out;
     }
@@ -1955,6 +1958,8 @@ function drawTopLabels(
     out.push({ kind: "text", x: cx, y: yOffset + 7, text: spec, fontSize: 7, anchor: "middle", color: subInk });
   } else if (tag) {
     out.push({ kind: "text", x: cx, y: yOffset + 4, text: tag, fontSize: 7.5, fontWeight: "bold", anchor: "middle", color: ink });
+  } else if (spec) {
+    out.push({ kind: "text", x: cx, y: yOffset + 4, text: spec, fontSize: 7, anchor: "middle", color: subInk });
   }
 }
 

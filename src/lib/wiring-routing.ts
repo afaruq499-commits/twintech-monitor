@@ -76,6 +76,7 @@ export function computeOrthogonalWirePoints(
 ): {
   points: WirePoint[];
   labelPos: WirePoint;
+  labelAnchor?: "start" | "middle" | "end";
   endpoints: ResolvedWireEndpoints;
 } | null {
   const endpoints = resolveWireEndpoints(wire, nodes);
@@ -83,9 +84,13 @@ export function computeOrthogonalWirePoints(
   const { start, end, startSide, endSide } = endpoints;
 
   if (wire.routing === "straight" && (!wire.waypoints || wire.waypoints.length === 0)) {
+    const horiz = Math.abs(end.y - start.y) <= Math.abs(end.x - start.x);
     return {
       points: [start, end],
-      labelPos: { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 - 5 },
+      labelPos: horiz
+        ? { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 - 5 }
+        : { x: (start.x + end.x) / 2 + 5, y: (start.y + end.y) / 2 },
+      labelAnchor: horiz ? "middle" : "start",
       endpoints,
     };
   }
@@ -95,9 +100,13 @@ export function computeOrthogonalWirePoints(
     const midIdx = Math.floor(pts.length / 2);
     const a = pts[Math.max(0, midIdx - 1)];
     const b = pts[midIdx];
+    const horiz = Math.abs(b.y - a.y) <= Math.abs(b.x - a.x);
     return {
       points: pts,
-      labelPos: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 - 5 },
+      labelPos: horiz
+        ? { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 - 5 }
+        : { x: (a.x + b.x) / 2 + 5, y: (a.y + b.y) / 2 },
+      labelAnchor: horiz ? "middle" : "start",
       endpoints,
     };
   }
@@ -111,6 +120,7 @@ export function computeOrthogonalWirePoints(
     return {
       points: [start, flatEnd],
       labelPos: { x: (start.x + flatEnd.x) / 2, y: start.y - 5 },
+      labelAnchor: "middle",
       endpoints: { ...endpoints, end: flatEnd },
     };
   }
@@ -118,7 +128,8 @@ export function computeOrthogonalWirePoints(
     const flatEnd = { x: start.x, y: end.y };
     return {
       points: [start, flatEnd],
-      labelPos: { x: start.x + 6, y: (start.y + flatEnd.y) / 2 },
+      labelPos: { x: start.x + 5, y: (start.y + flatEnd.y) / 2 },
+      labelAnchor: "start",
       endpoints: { ...endpoints, end: flatEnd },
     };
   }
@@ -165,6 +176,7 @@ export function computeOrthogonalWirePoints(
   // Pilih segmen terpanjang untuk posisi label kawat agar rapi tidak menumpuk
   let bestLen = -1;
   let labelPos: WirePoint = { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 - 5 };
+  let labelAnchor: "start" | "middle" | "end" = "middle";
   for (let i = 0; i < pts.length - 1; i++) {
     const a = pts[i];
     const b = pts[i + 1];
@@ -173,13 +185,14 @@ export function computeOrthogonalWirePoints(
       bestLen = segLen;
       const horiz = Math.abs(b.y - a.y) < Math.abs(b.x - a.x);
       labelPos = {
-        x: (a.x + b.x) / 2,
+        x: horiz ? (a.x + b.x) / 2 : (a.x + b.x) / 2 + 5,
         y: horiz ? (a.y + b.y) / 2 - 4.5 : (a.y + b.y) / 2,
       };
+      labelAnchor = horiz ? "middle" : "start";
     }
   }
 
-  return { points: pts, labelPos, endpoints };
+  return { points: pts, labelPos, labelAnchor, endpoints };
 }
 
 export function getWirePrimitives(
@@ -260,7 +273,7 @@ export function getWirePrimitives(
       text: wire.wireNumber.trim(),
       fontSize: 6.8,
       fontWeight: "bold",
-      anchor: "middle",
+      anchor: geom.labelAnchor || "middle",
       color,
     });
   }

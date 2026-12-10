@@ -326,4 +326,90 @@ describe("Diagram Wiring Studio (Simbol, Plug & Play, Copy-Paste, PDF Vektor)", 
     expect(pdfText.startsWith("%PDF-1.4")).toBe(true);
     expect(pdfText.trim().endsWith("%%EOF")).toBe(true);
   });
+
+  it("memastikan label teks pada simbol (START_PRESS, SV-1 A1-A2, limit-sw, socket, servo-drive) tidak menumpuk garis/kotak simbol", () => {
+    const cases: Array<{ symbolId: string; tag: string; spec: string; label?: string }> = [
+      { symbolId: "pb-no", tag: "START_PRESS", spec: "13 - 14" },
+      { symbolId: "pb-nc", tag: "PB_STOP", spec: "11 - 12" },
+      { symbolId: "estop-nc", tag: "EMG-1", spec: "3 - 4" },
+      { symbolId: "solenoid", tag: "SV-1", spec: "A1 - A2" },
+      { symbolId: "coil-relay", tag: "C-1", spec: "A1 - A2" },
+      { symbolId: "limit-sw", tag: "LS1", spec: "NO" },
+      { symbolId: "socket-ac", tag: "REC", spec: "AC220V" },
+      { symbolId: "selector-sw", tag: "SS_MODE", spec: "13 - 14" },
+      { symbolId: "selector-sw-2out", tag: "SS AUTO/MAN", spec: "14 / 24", label: "COM" },
+      { symbolId: "sensor-prox", tag: "PX1", spec: "24VDC" },
+      { symbolId: "servo-drive", tag: "SA1", spec: "SC3-03AAD10" },
+    ];
+
+    for (const c of cases) {
+      const sym = WIRING_SYMBOLS.find((s) => s.id === c.symbolId)!;
+      const prims = getNodePrimitives({
+        id: `overlap-${c.symbolId}`,
+        symbolId: c.symbolId,
+        x: 0,
+        y: 0,
+        width: sym.defaultWidth,
+        height: sym.defaultHeight,
+        rotation: 0,
+        tag: c.tag,
+        spec: c.spec,
+        label: c.label ?? sym.defaultLabel,
+      });
+
+      const texts = prims.filter((p) => p.kind === "text");
+      const strokes = prims.filter((p) => p.kind !== "text");
+
+      for (const t of texts) {
+        const halfW = (t.text.length * t.fontSize * 0.6) / 2;
+        const x1 =
+          t.anchor === "middle" ? t.x - halfW : t.anchor === "end" ? t.x - halfW * 2 : t.x;
+        const x2 = x1 + halfW * 2;
+        const yTop = t.y - t.fontSize * 0.7;
+        const yBot = t.y + 0.5;
+
+        for (const s of strokes) {
+          if (s.kind === "line") {
+            const minX = Math.min(s.x1, s.x2);
+            const maxX = Math.max(s.x1, s.x2);
+            const minY = Math.min(s.y1, s.y2);
+            const maxY = Math.max(s.y1, s.y2);
+            const horizOverlap = x1 < maxX && x2 > minX;
+            const vertOverlap = yTop < maxY + 0.5 && yBot > minY - 0.5;
+            if (horizOverlap && vertOverlap) {
+              throw new Error(
+                `${c.symbolId}: teks "${t.text}" (y=${yTop.toFixed(1)}..${yBot.toFixed(1)}) menumpuk garis (${s.x1},${s.y1})->(${s.x2},${s.y2})`
+              );
+            }
+          }
+          if (s.kind === "rect" && c.symbolId !== "servo-drive") {
+            // Untuk komponen kecil & koil, teks luar tidak boleh menyentuh border kotak
+            const horizOverlap = x1 < s.x + s.width && x2 > s.x;
+            const touchesTopBorder = yBot >= s.y - 1 && yTop < s.y + 1;
+            const touchesBotBorder = yTop <= s.y + s.height + 1 && yBot > s.y + s.height - 1;
+            if (horizOverlap && (touchesTopBorder || touchesBotBorder)) {
+              throw new Error(
+                `${c.symbolId}: teks "${t.text}" (y=${yTop.toFixed(1)}..${yBot.toFixed(1)}) menyentuh tepi kotak (y=${s.y}..${s.y + s.height})`
+              );
+            }
+          }
+          if (s.kind === "circle" && c.symbolId === "limit-sw") {
+            const cOverlapX = x1 < s.cx + s.r && x2 > s.cx - s.r;
+            const cOverlapY = yTop < s.cy + s.r + 0.5 && yBot > s.cy - s.r - 0.5;
+            if (cOverlapX && cOverlapY) {
+              throw new Error(`${c.symbolId}: teks "${t.text}" menumpuk lingkaran roller`);
+            }
+          }
+        }
+      }
+
+      if (c.symbolId === "servo-drive") {
+        const specPrim = texts.find((t) => t.text === "SC3-03AAD10")!;
+        const pinL1 = texts.find((t) => t.text === "L1")!;
+        const pinU = texts.find((t) => t.text === "U")!;
+        expect(pinL1.y).toBeGreaterThan(specPrim.y + 12);
+        expect(pinU.y).toBeGreaterThan(specPrim.y + 12);
+      }
+    }
+  });
 });

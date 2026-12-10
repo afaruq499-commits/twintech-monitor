@@ -4,7 +4,7 @@ import {
   createEmptySheet,
   WIRING_SCHEMA_KIND,
 } from "./wiring-schema";
-import { computePlcStep, makePlcPins, SYMBOL_MAP } from "./wiring-symbols";
+import { computePlcStep, makePlcPins, PLC_PIN_PITCH, SYMBOL_MAP } from "./wiring-symbols";
 import type {
   WiringDocumentData,
   WiringNode,
@@ -389,7 +389,7 @@ function buildPlcInputCluster(
   channels: Array<{ code: string; dev: string; sym: string; tag: string }>,
   plcTitle = "FX5U-32MR"
 ): { nodes: WiringNode[]; wires: WiringWire[] } {
-  const h = Math.max(260, 76 + channels.length * 32);
+  const h = Math.max(260, 76 + channels.length * PLC_PIN_PITCH);
   const pins: WiringPinLabel[] = channels.map((c, idx) => ({
     id: `pin-${idx}`,
     pinCode: c.code,
@@ -469,7 +469,7 @@ function buildPlcOutputCluster(
   channels: Array<{ code: string; dev: string; sym: string; tag: string }>,
   plcTitle = "FX5U-32MR"
 ): { nodes: WiringNode[]; wires: WiringWire[] } {
-  const h = Math.max(260, 76 + channels.length * 32);
+  const h = Math.max(260, 76 + channels.length * PLC_PIN_PITCH);
   const pins: WiringPinLabel[] = channels.map((c, idx) => ({
     id: `pin-${idx}`,
     pinCode: c.code,
@@ -485,7 +485,7 @@ function buildPlcOutputCluster(
     pins,
   });
 
-  const bus = makeNode(mkId("n", suffix, "busout"), "bus-dc-pair", ox + 360, oy, {
+  const bus = makeNode(mkId("n", suffix, "busout"), "bus-dc-pair", ox + 395, oy, {
     tag: "N24V1",
     spec: "P24V1",
     height: h,
@@ -512,7 +512,7 @@ function buildPlcOutputCluster(
   const step = computePlcStep(h, pins.length);
   channels.forEach((ch, idx) => {
     const py = oy + 62 + idx * step;
-    const dev = makeNode(mkId("n", suffix, `load${idx}`), ch.sym, ox + 215, py - 20, {
+    const dev = makeNode(mkId("n", suffix, `load${idx}`), ch.sym, ox + 245, py - 20, {
       tag: ch.tag,
       spec: "",
     });
