@@ -144,6 +144,13 @@ export async function GET() {
 
     const diagrams = await withDbRetry(async () => {
       return prisma.flowchartDiagram.findMany({
+        where: {
+          NOT: {
+            dataJson: {
+              contains: '"schemaKind":"twintech-wiring-v1"',
+            },
+          },
+        },
         select: {
           id: true,
           nama: true,

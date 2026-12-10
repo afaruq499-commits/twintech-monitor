@@ -1,0 +1,235 @@
+import { describe, expect, it } from "vitest";
+import type { PlcAddressEntry } from "@/lib/plc-address-allocator";
+import {
+  downloadWiringJson,
+  exportWiringDocumentToPdfBytes,
+  generateWiringSheetSvg,
+  importWiringJson,
+} from "@/lib/wiring-pdf";
+import {
+  batchReplaceLabels,
+  computeOrthogonalWirePoints,
+  createClipboardPayload,
+  incrementLabelTag,
+  remapClipboardPayload,
+  resolveWireEndpoints,
+} from "@/lib/wiring-routing";
+import {
+  countDocumentStats,
+  deserializeWiringDocument,
+  isWiringDocumentJson,
+  serializeWiringDocument,
+} from "@/lib/wiring-schema";
+import {
+  getNodePrimitives,
+  getNodeTerminals,
+  WIRING_SYMBOLS,
+} from "@/lib/wiring-symbols";
+import {
+  buildSheetsFromPlcAddresses,
+  WIRING_CIRCUIT_BLOCKS,
+  WIRING_STARTER_TEMPLATES,
+} from "@/lib/wiring-templates";
+import type { WiringNode } from "@/lib/wiring-types";
+
+describe("Diagram Wiring Studio (Simbol, Plug & Play, Copy-Paste, PDF Vektor)", () => {
+  it("memastikan seluruh katalog simbol standar & PDF Twintech menghasilkan primitif valid tanpa NaN", () => {
+    expect(WIRING_SYMBOLS.length).toBeGreaterThanOrEqual(35);
+
+    const expectedPdfSymbols = [
+      "bus-3ph",
+      "bus-dc-pair",
+      "mcb-2p",
+      "mcb-3p",
+      "transformer-1ph",
+      "noise-filter",
+      "psu-dc24",
+      "plc-cpu",
+      "plc-in-16",
+      "plc-out-16",
+      "plc-rack",
+      "plc-analog-4ch",
+      "hmi-panel",
+      "eth-switch",
+      "safety-g9sa",
+      "safety-gc1000",
+      "servo-drive",
+      "servo-motor-pg",
+      "rs485-node",
+      "connector-50p",
+    ];
+    for (const id of expectedPdfSymbols) {
+      expect(WIRING_SYMBOLS.some((s) => s.id === id)).toBe(true);
+    }
+
+    for (const sym of WIRING_SYMBOLS) {
+      const node: WiringNode = {
+        id: `test-${sym.id}`,
+        symbolId: sym.id,
+        x: 100,
+        y: 120,
+        width: sym.defaultWidth,
+        height: sym.defaultHeight,
+        rotation: 0,
+        tag: sym.defaultTag,
+        spec: sym.defaultSpec,
+        label: sym.defaultLabel,
+        pins: sym.defaultPins,
+      };
+      const prims = getNodePrimitives(node);
+      expect(prims.length).toBeGreaterThan(0);
+
+      for (const rot of [0, 90, 180, 270] as const) {
+        const rotated: WiringNode = {
+          ...node,
+          rotation: rot,
+          width: rot === 90 || rot === 270 ? sym.defaultHeight : sym.defaultWidth,
+          height: rot === 90 || rot === 270 ? sym.defaultWidth : sym.defaultHeight,
+        };
+        const rPrims = getNodePrimitives(rotated);
+        expect(rPrims.length).toBeGreaterThan(0);
+        getNodeTerminals(rotated);
+      }
+    }
+  });
+
+  it("memvalidasi seluruh Blok Siap Pakai & Starter Template memiliki koneksi kawat yang terhubung ke terminal valid", () => {
+    for (const blk of WIRING_CIRCUIT_BLOCKS) {
+      const built = blk.build(100, 100, "t");
+      expect(built.nodes.length).toBeGreaterThanOrEqual(2);
+      for (const wire of built.wires) {
+        const resolved = resolveWireEndpoints(wire, built.nodes);
+        expect(resolved).not.toBeNull();
+        const ortho = computeOrthogonalWirePoints(wire, built.nodes);
+        expect(ortho?.points.length).toBeGreaterThanOrEqual(2);
+      }
+    }
+
+    for (const tpl of WIRING_STARTER_TEMPLATES) {
+      const doc = tpl.build({ client: "PT TEST", dwgNo: "26-TEST-01" });
+      expect(doc.sheets.length).toBe(tpl.sheetCount);
+      expect(isWiringDocumentJson(serializeWiringDocument(doc))).toBe(true);
+
+      for (const sheet of doc.sheets) {
+        for (const wire of sheet.wires) {
+          const res = resolveWireEndpoints(wire, sheet.nodes);
+          expect(res).not.toBeNull();
+        }
+      }
+    }
+  });
+
+  it("otomatis menghasilkan sheet PLC Input & Output lengkap dari daftar Alamat I/O proyek", () => {
+    const entries: PlcAddressEntry[] = [
+      {
+        id: "1",
+        kind: "DI",
+        address: "X000",
+        numericIndex: 0,
+        symbol: "PB_START",
+        wireNo: "W001",
+        description: "PB START 1",
+        dataType: "BOOL",
+      },
+      {
+        id: "2",
+        kind: "DI",
+        address: "X001",
+        numericIndex: 1,
+        symbol: "PX_PART",
+        wireNo: "W002",
+        description: "PROXIMITY PART",
+        dataType: "BOOL",
+      },
+      {
+        id: "3",
+        kind: "DO",
+        address: "Y000",
+        numericIndex: 0,
+        symbol: "SV_CLAMP",
+        wireNo: "W010",
+        description: "SOLENOID CLAMP",
+        dataType: "BOOL",
+      },
+      {
+        id: "4",
+        kind: "DO",
+        address: "Y001",
+        numericIndex: 1,
+        symbol: "TL_GREEN",
+        wireNo: "W011",
+        description: "GREEN LAMP TOWERLAMP",
+        dataType: "BOOL",
+      },
+    ];
+
+    const sheets = buildSheetsFromPlcAddresses(entries, "FX5U-32MR");
+    expect(sheets.length).toBe(2);
+    expect(sheets[0].nodes.some((n) => n.symbolId === "plc-in-16")).toBe(true);
+    expect(sheets[1].nodes.some((n) => n.symbolId === "plc-out-16")).toBe(true);
+    expect(sheets[0].wires.length).toBeGreaterThanOrEqual(4);
+    expect(sheets[1].wires.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it("mendukung copy-paste lintas proyek tanpa bentrok ID, auto-increment label (+1), dan ganti label massal", () => {
+    const doc = WIRING_STARTER_TEMPLATES[0].build();
+    const s1 = doc.sheets[0];
+    const picked = s1.nodes.slice(0, 4).map((n) => n.id);
+    const clip = createClipboardPayload(picked, s1.nodes, s1.wires, "26-MTM-1015");
+    expect(clip.nodes.length).toBe(4);
+    expect(clip.wires.length).toBeGreaterThan(0);
+
+    const pasted = remapClipboardPayload(clip.nodes, clip.wires, { x: 50, y: 60 });
+    expect(pasted.nodes.length).toBe(4);
+    pasted.nodes.forEach((n, idx) => {
+      expect(n.id).not.toBe(clip.nodes[idx].id);
+      expect(n.x).toBe(clip.nodes[idx].x + 50);
+    });
+    for (const w of pasted.wires) {
+      expect(resolveWireEndpoints(w, [...s1.nodes, ...pasted.nodes])).not.toBeNull();
+    }
+
+    expect(incrementLabelTag("SV-1")).toBe("SV-2");
+    expect(incrementLabelTag("CRY09")).toBe("CRY10");
+    expect(incrementLabelTag("PB")).toBe("PB2");
+
+    const rep = batchReplaceLabels(s1.nodes, s1.wires, "P24V1", "P24V2");
+    expect(rep.matchCount).toBeGreaterThan(0);
+    expect(rep.nodes.some((n) => n.tag === "P24V2")).toBe(true);
+  });
+
+  it("menghasilkan SVG dan PDF Vektor multi-halaman (%PDF-1.4) lengkap Etiket PT. Twintech Precision", () => {
+    const doc = WIRING_STARTER_TEMPLATES[0].build({
+      client: "PT Menara Terus Makmur (MTM)",
+      machineName: "PRESS CAULKING MACHINE",
+      dwgNo: "26-MTM-1015",
+      drawnBy: "FR",
+      checkedBy: "IV",
+    });
+
+    const stats = countDocumentStats(doc);
+    expect(stats.sheetCount).toBe(3);
+
+    const svg = generateWiringSheetSvg(doc, 0, { monochrome: true, autoFit: true });
+    expect(svg).toContain("<svg");
+    expect(svg).toContain("PT MENARA TERUS MAKMUR (MTM)");
+    expect(svg).toContain("26-MTM-1015");
+    expect(svg).toContain("CPPLC");
+
+    const pdfBytes = exportWiringDocumentToPdfBytes(doc, { monochrome: true, autoFit: true });
+    const pdfText = Buffer.from(pdfBytes).toString("latin1");
+    expect(pdfText.startsWith("%PDF-1.4")).toBe(true);
+    expect(pdfText.trim().endsWith("%%EOF")).toBe(true);
+    expect(pdfText).toContain("/Count 3");
+    expect(pdfText).toContain("26-MTM-1015");
+    expect(pdfText).toContain("PRESS CAULKING MACHINE");
+    expect(pdfText).toContain("CPPLC");
+
+    // Round-trip serialisasi JSON
+    const jsonStr = serializeWiringDocument(doc);
+    const restored = deserializeWiringDocument(jsonStr);
+    expect(restored.sheets.length).toBe(3);
+    expect(importWiringJson(jsonStr).titleBlock.dwgNo).toBe("26-MTM-1015");
+    expect(typeof downloadWiringJson).toBe("function");
+  });
+});

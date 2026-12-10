@@ -36,7 +36,7 @@ export async function GET(_request: Request, { params }: RouteParams) {
       });
     });
 
-    if (!diagram) {
+    if (!diagram || diagram.dataJson.includes('"schemaKind":"twintech-wiring-v1"')) {
       return NextResponse.json(
         { success: false, error: "Diagram tidak ditemukan." },
         { status: 404 }
@@ -93,7 +93,7 @@ export async function PUT(request: Request, { params }: RouteParams) {
       });
     });
 
-    if (!existing) {
+    if (!existing || existing.dataJson.includes('"schemaKind":"twintech-wiring-v1"')) {
       return NextResponse.json(
         { success: false, error: "Diagram tidak ditemukan." },
         { status: 404 }
@@ -154,9 +154,9 @@ export async function DELETE(request: Request, { params }: RouteParams) {
 
     const existing = await prisma.flowchartDiagram.findUnique({
       where: { id },
-      select: { id: true, userId: true },
+      select: { id: true, userId: true, dataJson: true },
     });
-    if (!existing) {
+    if (!existing || existing.dataJson.includes('"schemaKind":"twintech-wiring-v1"')) {
       return NextResponse.json(
         { success: false, error: "Diagram tidak ditemukan." },
         { status: 404 }
@@ -212,7 +212,7 @@ export async function POST(request: Request, { params }: RouteParams) {
 
       const existing = await prisma.flowchartDiagram.findUnique({
         where: { id },
-        select: { id: true, userId: true },
+        select: { id: true, userId: true, dataJson: true },
       });
       if (!existing) {
         return NextResponse.json(

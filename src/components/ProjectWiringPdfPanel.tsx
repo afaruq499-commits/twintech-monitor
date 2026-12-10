@@ -1,19 +1,36 @@
 "use client";
 
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
+  Cable,
   Download,
   Eye,
   FileText,
   Maximize2,
+  Plus,
+  Sparkles,
   Trash2,
   Upload,
   CheckCircle2,
   FileCheck,
   Compass,
+  Cpu,
   FileCode2,
   Layers,
+  ExternalLink,
+  Loader2,
 } from "lucide-react";
+
+interface LinkedWiringDiagramSummary {
+  id: string;
+  nama: string;
+  sheetCount: number;
+  nodeCount: number;
+  edgeCount: number;
+  updatedAt: string;
+}
 
 export function ProjectWiringPdfPanel({
   projectId,
@@ -26,12 +43,58 @@ export function ProjectWiringPdfPanel({
   initialPdfName: string | null | undefined;
   onUpdateSuccess?: (url: string | null, name: string | null) => void;
 }) {
+  const router = useRouter();
   const [fileUrl, setFileUrl] = useState<string | null>(initialPdfUrl ?? null);
   const [fileName, setFileName] = useState<string | null>(initialPdfName ?? null);
   const [uploading, setUploading] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [isPreviewModalOpen, setIsPreviewModalOpen] = useState(false);
+  const [linkedDiagrams, setLinkedDiagrams] = useState<LinkedWiringDiagramSummary[]>([]);
+  const [creatingInteractive, setCreatingInteractive] = useState<"template" | "auto_io" | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetch(`/api/wiring/diagrams?projectId=${encodeURIComponent(projectId)}`, {
+      cache: "no-store",
+    })
+      .then((r) => r.json())
+      .then((res) => {
+        if (active && res.success && Array.isArray(res.diagrams)) {
+          setLinkedDiagrams(res.diagrams);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [projectId]);
+
+  async function handleQuickCreateInteractive(mode: "template" | "auto_io") {
+    setCreatingInteractive(mode);
+    try {
+      const res = await fetch("/api/wiring/diagrams", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          nama: mode === "auto_io" ? "Diagram Wiring I/O PLC" : "Diagram Wiring Proyek",
+          projectId,
+          templateId: mode === "template" ? "mtm_press" : undefined,
+          autoFromProjectIo: mode === "auto_io",
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success && data.diagram?.id) {
+        router.push(`/wiring?diagramId=${data.diagram.id}&projectId=${projectId}`);
+      } else {
+        throw new Error(data.error || "Gagal membuat diagram wiring interaktif.");
+      }
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Gagal membuat diagram wiring.");
+    } finally {
+      setCreatingInteractive(null);
+    }
+  }
 
   // Deteksi tipe berkas
   const lowerName = (fileName || fileUrl || "").toLowerCase();
@@ -207,7 +270,89 @@ export function ProjectWiringPdfPanel({
       </div>
 
       {/* Konten Area */}
-      <div className="p-5">
+      <div className="p-5 space-y-5">
+        {/* Bagian Editor Diagram Wiring Plug & Play Interaktif */}
+        <div className="rounded-2xl border border-blue-200 bg-gradient-to-br from-blue-50/70 to-indigo-50/40 p-4 space-y-3">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div className="flex items-start gap-2.5">
+              <div className="p-2 rounded-xl bg-blue-600 text-white shrink-0">
+                <Cable className="w-4 h-4" />
+              </div>
+              <div>
+                <h4 className="font-extrabold text-sm text-slate-900">
+                  Buat Diagram Wiring Langsung di Website (Plug &amp; Play)
+                </h4>
+                <p className="text-xs text-slate-600 mt-0.5">
+                  Rangkai simbol standar Twintech (FX5U, KV-8000, G9SA, Servo, RS-485), copy-paste antar proyek, lalu simpan langsung jadi PDF ber-Etiket CAD!
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                disabled={creatingInteractive !== null}
+                onClick={() => void handleQuickCreateInteractive("template")}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+              >
+                {creatingInteractive === "template" ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Sparkles className="w-3.5 h-3.5" />
+                )}
+                <span>Buat dari Template</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={creatingInteractive !== null}
+                onClick={() => void handleQuickCreateInteractive("auto_io")}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+              >
+                {creatingInteractive === "auto_io" ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Cpu className="w-3.5 h-3.5" />
+                )}
+                <span>Auto dari Alamat I/O</span>
+              </button>
+
+              <Link
+                href={`/wiring?projectId=${projectId}`}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Buka Studio / Salin Proyek Lain</span>
+              </Link>
+            </div>
+          </div>
+
+          {linkedDiagrams.length > 0 && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 pt-1">
+              {linkedDiagrams.map((d) => (
+                <Link
+                  key={d.id}
+                  href={`/wiring?diagramId=${d.id}&projectId=${projectId}`}
+                  className="flex items-center justify-between gap-3 p-3 rounded-xl bg-white border border-blue-200 hover:border-blue-400 hover:shadow-xs transition group"
+                >
+                  <div className="min-w-0">
+                    <div className="font-bold text-xs text-slate-900 group-hover:text-blue-700 truncate">
+                      {d.nama}
+                    </div>
+                    <div className="text-[11px] text-slate-500">
+                      {d.sheetCount} Sheet • {d.nodeCount} Simbol • {d.edgeCount} Kawat
+                    </div>
+                  </div>
+                  <span className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-600 shrink-0">
+                    <span>Edit &amp; PDF</span>
+                    <ExternalLink className="w-3 h-3" />
+                  </span>
+                </Link>
+              ))}
+            </div>
+          )}
+        </div>
+
         {!fileUrl ? (
           <div
             onClick={() => fileInputRef.current?.click()}

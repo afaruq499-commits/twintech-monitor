@@ -20,6 +20,7 @@ const eslintConfig = [
       "next-env.d.ts",
       "local-backup/**",
       "keuangan-app/**",
+      "ladder-quest/**",
       "tradedesk/**",
       "scripts/**",
       "scratch-check-flow.js",
