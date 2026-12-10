@@ -1387,24 +1387,27 @@ function buildUnrotatedPrimitives(
     case "sensor-prox":
     case "sensor-photo":
     case "sensor-reed": {
-      // Belah ketupat standar simbol sensor di PDF Twintech!
-      out.push({ kind: "line", x1: 0, y1: cy, x2: cx - 10, y2: cy, stroke: ink, strokeWidth: 1.5 });
-      out.push({ kind: "line", x1: cx + 10, y1: cy, x2: w, y2: cy, stroke: ink, strokeWidth: 1.5 });
+      // Kontak NO di garis kawat + kepala sensor belah ketupat di bawahnya (sesuai PDF Twintech)
+      out.push({ kind: "line", x1: 0, y1: cy, x2: 22, y2: cy, stroke: ink, strokeWidth: 1.5 });
+      out.push({ kind: "line", x1: 48, y1: cy, x2: w, y2: cy, stroke: ink, strokeWidth: 1.5 });
+      out.push({ kind: "line", x1: 22, y1: cy, x2: 46, y2: cy - 8, stroke: ink, strokeWidth: 1.6 });
+      out.push({ kind: "line", x1: cx, y1: cy - 4, x2: cx, y2: cy + 3, stroke: ink, strokeWidth: 1.1, dashed: true });
+      const dy = cy + 9;
       out.push({
         kind: "polygon",
-        points: [[cx, cy - 10], [cx + 10, cy], [cx, cy + 10], [cx - 10, cy]],
+        points: [[cx, dy - 6], [cx + 7, dy], [cx, dy + 6], [cx - 7, dy]],
         stroke: ink,
         fill: "#ffffff",
-        strokeWidth: 1.5,
+        strokeWidth: 1.3,
         closed: true,
       });
       if (node.symbolId === "sensor-prox") {
-        out.push({ kind: "line", x1: cx - 4, y1: cy - 3, x2: cx + 4, y2: cy - 3, stroke: ink, strokeWidth: 1.2 });
-        out.push({ kind: "line", x1: cx - 4, y1: cy + 3, x2: cx + 4, y2: cy + 3, stroke: ink, strokeWidth: 1.2 });
+        out.push({ kind: "line", x1: cx - 3, y1: dy - 1.5, x2: cx + 3, y2: dy - 1.5, stroke: ink, strokeWidth: 1.0 });
+        out.push({ kind: "line", x1: cx - 3, y1: dy + 1.5, x2: cx + 3, y2: dy + 1.5, stroke: ink, strokeWidth: 1.0 });
       } else if (node.symbolId === "sensor-photo") {
-        out.push({ kind: "circle", cx, cy, r: 3.2, stroke: ink, fill: ink, strokeWidth: 1 });
+        out.push({ kind: "circle", cx, cy: dy, r: 2.2, stroke: ink, fill: ink, strokeWidth: 1 });
       } else {
-        out.push({ kind: "line", x1: cx - 5, y1: cy, x2: cx + 4, y2: cy - 3, stroke: ink, strokeWidth: 1.3 });
+        out.push({ kind: "line", x1: cx - 3.5, y1: dy, x2: cx + 3.5, y2: dy - 2, stroke: ink, strokeWidth: 1.1 });
       }
       drawTopLabels(out, cx, 3, node.tag, "", ink, subInk);
       return out;
