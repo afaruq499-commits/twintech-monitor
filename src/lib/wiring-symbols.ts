@@ -273,15 +273,27 @@ export const WIRING_SYMBOLS: SymbolDefinition[] = [
   },
   {
     id: "selector-sw",
-    name: "Selector Switch (Auto/Man)",
-    shortName: "Selector SW",
+    name: "Selector Switch 1-Output",
+    shortName: "Selector 1-Out",
     category: "control",
-    description: "Saklar pilih posisi putar (SS AUTO/MAN, SS_MODE).",
+    description: "Saklar pilih posisi putar 1 output (SS_MODE).",
     defaultWidth: 70,
     defaultHeight: 40,
     defaultTag: "SS_MODE",
     defaultSpec: "13 - 14",
     defaultLabel: "",
+  },
+  {
+    id: "selector-sw-2out",
+    name: "Selector Switch 2-Output (SPDT / Auto-Man)",
+    shortName: "Selector 2-Out",
+    category: "control",
+    description: "Saklar pilih 2 output (COM -> Output 1 AUTO / Output 2 MANUAL).",
+    defaultWidth: 80,
+    defaultHeight: 54,
+    defaultTag: "SS AUTO/MAN",
+    defaultSpec: "14 / 24",
+    defaultLabel: "COM",
   },
   {
     id: "key-switch",
@@ -864,6 +876,12 @@ export function getUnrotatedTerminals(node: WiringNode): TerminalDefinition[] {
         { id: "in", label: "1", rx: 0, ry: cy, side: "left" },
         { id: "out", label: "2", rx: bw, ry: cy, side: "right" },
       ];
+    case "selector-sw-2out":
+      return [
+        { id: "in", label: "COM", rx: 0, ry: cy, side: "left" },
+        { id: "out1", label: "OUT1", rx: bw, ry: 14, side: "right" },
+        { id: "out2", label: "OUT2", rx: bw, ry: bh - 14, side: "right" },
+      ];
     case "socket-ac":
       return [
         { id: "L", label: "L", rx: 0, ry: Math.round(bh * 0.35), side: "left" },
@@ -1371,16 +1389,37 @@ function buildUnrotatedPrimitives(
     case "key-switch": {
       out.push({ kind: "line", x1: 0, y1: cy, x2: 22, y2: cy, stroke: ink, strokeWidth: 1.5 });
       out.push({ kind: "line", x1: 48, y1: cy, x2: w, y2: cy, stroke: ink, strokeWidth: 1.5 });
-      out.push({ kind: "line", x1: 22, y1: cy, x2: 46, y2: cy - 9, stroke: ink, strokeWidth: 1.6 });
-      out.push({ kind: "line", x1: cx, y1: cy - 5, x2: cx, y2: cy - 15, stroke: ink, strokeWidth: 1.1, dashed: true });
+      out.push({ kind: "line", x1: 22, y1: cy, x2: 46, y2: cy - 8, stroke: ink, strokeWidth: 1.6 });
+      out.push({ kind: "line", x1: cx, y1: cy - 4, x2: cx, y2: cy - 13, stroke: ink, strokeWidth: 1.1, dashed: true });
       if (node.symbolId === "key-switch") {
-        out.push({ kind: "circle", cx: cx + 4, cy: cy - 16, r: 3.5, stroke: ink, fill: "#ffffff", strokeWidth: 1.3 });
-        out.push({ kind: "line", x1: cx - 5, y1: cy - 16, x2: cx + 1, y2: cy - 16, stroke: ink, strokeWidth: 1.3 });
+        out.push({ kind: "circle", cx: cx + 4, cy: cy - 14, r: 3.2, stroke: ink, fill: "#ffffff", strokeWidth: 1.3 });
+        out.push({ kind: "line", x1: cx - 5, y1: cy - 14, x2: cx + 1, y2: cy - 14, stroke: ink, strokeWidth: 1.3 });
       } else {
-        out.push({ kind: "line", x1: cx - 6, y1: cy - 14, x2: cx + 6, y2: cy - 18, stroke: ink, strokeWidth: 1.5 });
+        out.push({ kind: "line", x1: cx - 6, y1: cy - 12, x2: cx + 6, y2: cy - 16, stroke: ink, strokeWidth: 1.5 });
       }
       drawPinSideNumbers(out, 15, 55, cy + 11, node.spec, subInk);
-      drawTopLabels(out, cx, -2, node.tag, "", ink, subInk);
+      drawTopLabels(out, cx, -8, node.tag, "", ink, subInk);
+      return out;
+    }
+
+    case "selector-sw-2out": {
+      const yTop = 14;
+      const yBot = h - 14;
+      out.push({ kind: "line", x1: 0, y1: cy, x2: 24, y2: cy, stroke: ink, strokeWidth: 1.5 });
+      out.push({ kind: "line", x1: 54, y1: yTop, x2: w, y2: yTop, stroke: ink, strokeWidth: 1.5 });
+      out.push({ kind: "line", x1: 54, y1: yBot, x2: w, y2: yBot, stroke: ink, strokeWidth: 1.5 });
+      out.push({ kind: "circle", cx: 24, cy, r: 2, stroke: ink, fill: ink, strokeWidth: 1 });
+      out.push({ kind: "circle", cx: 54, cy: yTop, r: 2, stroke: ink, fill: "#ffffff", strokeWidth: 1.2 });
+      out.push({ kind: "circle", cx: 54, cy: yBot, r: 2, stroke: ink, fill: "#ffffff", strokeWidth: 1.2 });
+      // Bilah selector ke posisi atas (Out 1) + tangkai putar di atasnya
+      out.push({ kind: "line", x1: 24, y1: cy, x2: 52, y2: yTop + 1, stroke: ink, strokeWidth: 1.6 });
+      out.push({ kind: "line", x1: 38, y1: Math.round((cy + yTop) / 2), x2: 38, y2: 4, stroke: ink, strokeWidth: 1.1, dashed: true });
+      out.push({ kind: "line", x1: 31, y1: 6, x2: 45, y2: 2, stroke: ink, strokeWidth: 1.5 });
+      const parts = (node.spec || "14 / 24").split(/[-–/]/).map((s) => s.trim()).filter(Boolean);
+      out.push({ kind: "text", x: 11, y: cy + 10, text: node.label || "13", fontSize: 6.5, anchor: "middle", color: subInk });
+      out.push({ kind: "text", x: 66, y: yTop - 3, text: parts[0] || "14", fontSize: 6.5, anchor: "middle", color: subInk });
+      out.push({ kind: "text", x: 66, y: yBot + 10, text: parts[1] || "24", fontSize: 6.5, anchor: "middle", color: subInk });
+      drawTopLabels(out, cx, -8, node.tag, "", ink, subInk);
       return out;
     }
 
