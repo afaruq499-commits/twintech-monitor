@@ -38,6 +38,7 @@ interface PlcAddressTablePanelProps {
   initialSystem?: PlcAddressingSystem;
   cpuModel?: string;
   initialPlcAddressesJson?: string | null;
+  onSaveSuccess?: (savedJson: string | null) => void;
 }
 
 const KIND_BADGE_CLASSES: Record<
@@ -59,6 +60,7 @@ export function PlcAddressTablePanel({
   initialSystem = "MITSUBISHI_FX5U_OCTAL",
   cpuModel = "FX5U-80MT",
   initialPlcAddressesJson,
+  onSaveSuccess,
 }: PlcAddressTablePanelProps) {
   const [system, setSystem] = useState<PlcAddressingSystem>(initialSystem);
   const [activeKindFilter, setActiveKindFilter] = useState<PlcAddressKind | "ALL">("ALL");
@@ -231,16 +233,18 @@ export function PlcAddressTablePanel({
   async function handleSaveAddresses() {
     setIsSaving(true);
     try {
+      const serialized = JSON.stringify(entries);
       const res = await fetch(`/api/projects/${projectId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          plcAddressesJson: JSON.stringify(entries),
+          plcAddressesJson: serialized,
         }),
       });
       if (res.ok) {
         setSavedMessage(true);
         setHasChanges(false);
+        onSaveSuccess?.(serialized);
         setTimeout(() => setSavedMessage(false), 2500);
       }
     } catch (err) {
@@ -270,11 +274,14 @@ export function PlcAddressTablePanel({
     setHasChanges(false);
 
     try {
-      await fetch(`/api/projects/${projectId}`, {
+      const res = await fetch(`/api/projects/${projectId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ plcAddressesJson: null }),
       });
+      if (res.ok) {
+        onSaveSuccess?.(null);
+      }
     } catch {
       // ignore
     }

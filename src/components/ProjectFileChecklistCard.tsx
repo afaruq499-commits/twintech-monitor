@@ -154,7 +154,9 @@ export function ProjectFileChecklistCard({
       autoDetected: autoByKey.alamat_io,
       isAdminOnly: false,
       autoDetail: projectData.hasPlcAddresses
-        ? `${projectData.plcAddressesCount} alamat I/O terdaftar`
+        ? projectData.plcAddressesCount > 0
+          ? `${projectData.plcAddressesCount} alamat I/O terdaftar`
+          : "Data alamat I/O tersimpan"
         : "Belum ada data alamat I/O",
     },
     {
@@ -168,7 +170,9 @@ export function ProjectFileChecklistCard({
       autoDetected: autoByKey.layout_panel_hmi,
       isAdminOnly: true,
       autoDetail: projectData.hasPanelHmi
-        ? `${projectData.panelHmiCount} komponen HMI/tombol terpasang`
+        ? projectData.panelHmiCount > 0
+          ? `${projectData.panelHmiCount} komponen HMI/tombol terpasang`
+          : "Layout panel HMI tersimpan"
         : "Belum disusun di layout panel",
     },
     {
@@ -182,7 +186,9 @@ export function ProjectFileChecklistCard({
       autoDetected: autoByKey.layout_panel_utama,
       isAdminOnly: true,
       autoDetail: projectData.hasPanelMain
-        ? `${projectData.panelMainCount} komponen panel utama terpasang`
+        ? projectData.panelMainCount > 0
+          ? `${projectData.panelMainCount} komponen panel utama terpasang`
+          : "Layout panel utama tersimpan"
         : "Belum disusun di layout panel",
     },
     {

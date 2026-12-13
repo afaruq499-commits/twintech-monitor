@@ -104,6 +104,109 @@ export async function getProjectPresenceFlagsMap(): Promise<
   }
 }
 
+export interface ProjectDetailPresenceFlags {
+  id: string;
+  hasPlcAddresses: boolean;
+  hasFlowchart: boolean;
+  hasPanelLayout: boolean;
+  hasPanelMain: boolean;
+  hasPanelHmi: boolean;
+  hasWiringPdf: boolean;
+  hasPlcProgram: boolean;
+  hasHmiProgram: boolean;
+  hasGambar: boolean;
+  shortGambarUrl: string | null;
+  shortWiringPdfUrl: string | null;
+  shortPlcProgramUrl: string | null;
+  shortHmiProgramUrl: string | null;
+}
+
+/**
+ * Mengambil flag keberadaan berkas & JSON besar untuk satu proyek langsung di PostgreSQL
+ * tanpa mengunduh kolom TEXT/Base64 multi-megabyte pada render awal Detail Proyek.
+ */
+export async function getProjectDetailPresenceFlags(
+  projectId: string
+): Promise<ProjectDetailPresenceFlags | null> {
+  try {
+    const rows = await prisma.$queryRaw<
+      Array<{
+        id: string;
+        hasPlcAddresses: boolean;
+        hasFlowchart: boolean;
+        hasPanelLayout: boolean;
+        hasPanelMain: boolean;
+        hasPanelHmi: boolean;
+        hasWiringPdf: boolean;
+        hasPlcProgram: boolean;
+        hasHmiProgram: boolean;
+        hasGambar: boolean;
+        shortGambarUrl: string | null;
+        shortWiringPdfUrl: string | null;
+        shortPlcProgramUrl: string | null;
+        shortHmiProgramUrl: string | null;
+      }>
+    >`
+      SELECT
+        id,
+        (plc_addresses_json IS NOT NULL AND length(btrim(plc_addresses_json)) > 2 AND btrim(plc_addresses_json) <> '[]') AS "hasPlcAddresses",
+        (flow_sequence_json IS NOT NULL AND length(btrim(flow_sequence_json)) > 2) AS "hasFlowchart",
+        (panel_layout_json IS NOT NULL AND length(btrim(panel_layout_json)) > 2) AS "hasPanelLayout",
+        (panel_layout_json IS NOT NULL AND length(btrim(panel_layout_json)) > 2 AND (left(btrim(panel_layout_json), 2) = '[{' OR panel_layout_json LIKE '%"items":[{%')) AS "hasPanelMain",
+        (panel_layout_json IS NOT NULL AND panel_layout_json LIKE '%"hmi"%' AND panel_layout_json LIKE '%"items":[{%') AS "hasPanelHmi",
+        (wiring_diagram_pdf_url IS NOT NULL AND wiring_diagram_pdf_url <> '') AS "hasWiringPdf",
+        (plc_program_file_url IS NOT NULL AND plc_program_file_url <> '') AS "hasPlcProgram",
+        (hmi_program_file_url IS NOT NULL AND hmi_program_file_url <> '') AS "hasHmiProgram",
+        (gambar_url IS NOT NULL AND gambar_url <> '') AS "hasGambar",
+        CASE
+          WHEN gambar_url IS NOT NULL AND gambar_url <> '' AND gambar_url NOT LIKE 'data:%'
+            THEN gambar_url
+          ELSE NULL
+        END AS "shortGambarUrl",
+        CASE
+          WHEN wiring_diagram_pdf_url IS NOT NULL AND wiring_diagram_pdf_url <> '' AND wiring_diagram_pdf_url NOT LIKE 'data:%'
+            THEN wiring_diagram_pdf_url
+          ELSE NULL
+        END AS "shortWiringPdfUrl",
+        CASE
+          WHEN plc_program_file_url IS NOT NULL AND plc_program_file_url <> '' AND plc_program_file_url NOT LIKE 'data:%'
+            THEN plc_program_file_url
+          ELSE NULL
+        END AS "shortPlcProgramUrl",
+        CASE
+          WHEN hmi_program_file_url IS NOT NULL AND hmi_program_file_url <> '' AND hmi_program_file_url NOT LIKE 'data:%'
+            THEN hmi_program_file_url
+          ELSE NULL
+        END AS "shortHmiProgramUrl"
+      FROM projects
+      WHERE id = ${projectId}
+      LIMIT 1
+    `;
+
+    const r = rows[0];
+    if (!r) return null;
+
+    return {
+      id: r.id,
+      hasPlcAddresses: Boolean(r.hasPlcAddresses),
+      hasFlowchart: Boolean(r.hasFlowchart),
+      hasPanelLayout: Boolean(r.hasPanelLayout),
+      hasPanelMain: Boolean(r.hasPanelMain),
+      hasPanelHmi: Boolean(r.hasPanelHmi),
+      hasWiringPdf: Boolean(r.hasWiringPdf),
+      hasPlcProgram: Boolean(r.hasPlcProgram),
+      hasHmiProgram: Boolean(r.hasHmiProgram),
+      hasGambar: Boolean(r.hasGambar),
+      shortGambarUrl: r.shortGambarUrl ?? null,
+      shortWiringPdfUrl: r.shortWiringPdfUrl ?? null,
+      shortPlcProgramUrl: r.shortPlcProgramUrl ?? null,
+      shortHmiProgramUrl: r.shortHmiProgramUrl ?? null,
+    };
+  } catch {
+    return null;
+  }
+}
+
 const getAppSettingsCached = unstable_cache(
   async (): Promise<AppSettingsDTO> => {
     let row = await prisma.setting.findUnique({ where: { id: "default" } });
@@ -368,39 +471,164 @@ export async function getProjectsOverview() {
 }
 
 export async function getProjectDetail(projectId: string) {
-  const p = await prisma.project.findUnique({
-    where: { id: projectId },
-    include: {
-      components: {
-        orderBy: [{ urutan: "asc" }, { createdAt: "asc" }],
+  const [p, components, prImports, lanes, flags] = await Promise.all([
+    prisma.project.findUnique({
+      where: { id: projectId },
+      select: {
+        id: true,
+        kode: true,
+        nama: true,
+        client: true,
+        komponenInti: true,
+        deskripsi: true,
+        tanggalMulai: true,
+        deadline: true,
+        prioritas: true,
+        tipeProyek: true,
+        status: true,
+        prStatus: true,
+        catatan: true,
+        warna: true,
+        pic: true,
+        bolehParalel: true,
+        urutanManual: true,
+        wiringDiagramPdfName: true,
+        plcProgramFileName: true,
+        plcProgramFileSize: true,
+        hmiProgramFileName: true,
+        hmiProgramFileSize: true,
+        fileChecklistJson: true,
+        updatedAt: true,
       },
-      prImports: {
-        orderBy: { createdAt: "desc" },
+    }),
+    prisma.component.findMany({
+      where: { projectId },
+      orderBy: [{ urutan: "asc" }, { createdAt: "asc" }],
+      select: {
+        id: true,
+        projectId: true,
+        urutan: true,
+        kelompok: true,
+        noPr: true,
+        partType: true,
+        partName: true,
+        supplier: true,
+        qty: true,
+        unit: true,
+        catatanPr: true,
+        tanggalPakai: true,
+        hargaSatuan: true,
+        hargaRaw: true,
+        total: true,
+        statusPembelian: true,
+        estimasiTiba: true,
+        perluDicek: true,
+        alasanDicek: true,
+        statusImport: true,
+        catatan: true,
       },
-      lanes: {
-        orderBy: [{ urutan: "asc" }, { createdAt: "asc" }],
-        include: {
-          workItems: {
-            orderBy: { urutan: "asc" },
-            include: {
-              subScopes: {
-                orderBy: { urutan: "asc" },
-                include: {
-                  details: { orderBy: { urutan: "asc" } },
+    }),
+    prisma.prImport.findMany({
+      where: { projectId },
+      orderBy: { createdAt: "desc" },
+      select: {
+        id: true,
+        namaFile: true,
+        tanggalRevisi: true,
+        mode: true,
+        createdAt: true,
+      },
+    }),
+    prisma.lane.findMany({
+      where: { projectId },
+      orderBy: [{ urutan: "asc" }, { createdAt: "asc" }],
+      select: {
+        id: true,
+        projectId: true,
+        urutan: true,
+        nama: true,
+        subjudul: true,
+        tanggalMulai: true,
+        jumlahHari: true,
+        deadline: true,
+        pic: true,
+        workItems: {
+          orderBy: { urutan: "asc" },
+          select: {
+            id: true,
+            laneId: true,
+            urutan: true,
+            jenis: true,
+            judul: true,
+            bolehParalel: true,
+            pic: true,
+            deadline: true,
+            components: {
+              select: { componentId: true },
+            },
+            subScopes: {
+              orderBy: { urutan: "asc" },
+              select: {
+                id: true,
+                urutan: true,
+                judul: true,
+                details: {
+                  orderBy: { urutan: "asc" },
+                  select: {
+                    id: true,
+                    urutan: true,
+                    teks: true,
+                  },
                 },
               },
-              scheduleCells: {
-                orderBy: { tanggal: "asc" },
+            },
+            scheduleCells: {
+              orderBy: { tanggal: "asc" },
+              select: {
+                id: true,
+                workItemId: true,
+                tanggal: true,
+                status: true,
+                warnaCustom: true,
+                catatan: true,
+                delayDikonfirmasi: true,
               },
-              components: true,
             },
           },
         },
       },
-    },
-  });
+    }),
+    getProjectDetailPresenceFlags(projectId),
+  ]);
 
   if (!p) return null;
+
+  const versionTag = p.updatedAt ? p.updatedAt.getTime() : 0;
+  const hasGambar = flags?.hasGambar ?? false;
+  const hasPlcAddresses = flags?.hasPlcAddresses ?? false;
+  const hasFlowchart = flags?.hasFlowchart ?? false;
+  const hasPanelLayout = flags?.hasPanelLayout ?? false;
+  const hasPanelMain = flags?.hasPanelMain ?? false;
+  const hasPanelHmi = flags?.hasPanelHmi ?? false;
+  const hasWiringPdf = flags?.hasWiringPdf ?? false;
+  const hasPlcProgram = flags?.hasPlcProgram ?? false;
+  const hasHmiProgram = flags?.hasHmiProgram ?? false;
+
+  const gambarUrl = hasGambar
+    ? flags?.shortGambarUrl ?? `/api/projects/${p.id}/image?v=${versionTag}`
+    : null;
+  const wiringDiagramPdfUrl = hasWiringPdf
+    ? flags?.shortWiringPdfUrl ??
+      `/api/projects/${p.id}/asset?type=wiring_pdf&v=${versionTag}`
+    : null;
+  const plcProgramFileUrl = hasPlcProgram
+    ? flags?.shortPlcProgramUrl ??
+      `/api/projects/${p.id}/asset?type=plc_program&download=1&v=${versionTag}`
+    : null;
+  const hmiProgramFileUrl = hasHmiProgram
+    ? flags?.shortHmiProgramUrl ??
+      `/api/projects/${p.id}/asset?type=hmi_program&download=1&v=${versionTag}`
+    : null;
 
   return {
     id: p.id,
@@ -420,20 +648,32 @@ export async function getProjectDetail(projectId: string) {
     pic: p.pic,
     bolehParalel: p.bolehParalel,
     urutanManual: p.urutanManual,
-    plcAddressesJson: p.plcAddressesJson,
-    gambarUrl: p.gambarUrl,
-    flowSequenceJson: p.flowSequenceJson,
-    wiringDiagramPdfUrl: p.wiringDiagramPdfUrl,
+    plcAddressesJson: null as string | null,
+    gambarUrl,
+    flowSequenceJson: null as string | null,
+    wiringDiagramPdfUrl,
     wiringDiagramPdfName: p.wiringDiagramPdfName,
-    plcProgramFileUrl: p.plcProgramFileUrl,
+    plcProgramFileUrl,
     plcProgramFileName: p.plcProgramFileName,
     plcProgramFileSize: p.plcProgramFileSize,
-    hmiProgramFileUrl: p.hmiProgramFileUrl,
+    hmiProgramFileUrl,
     hmiProgramFileName: p.hmiProgramFileName,
     hmiProgramFileSize: p.hmiProgramFileSize,
-    panelLayoutJson: p.panelLayoutJson,
+    panelLayoutJson: null as string | null,
     fileChecklistJson: p.fileChecklistJson,
-    components: p.components.map((c) => ({
+    hasGambar,
+    hasPlcAddresses,
+    hasFlowchart,
+    hasPanelLayout,
+    hasPanelMain,
+    hasPanelHmi,
+    hasWiringPdf,
+    hasPlcProgram,
+    hasHmiProgram,
+    updatedAt: p.updatedAt
+      ? p.updatedAt.toISOString()
+      : new Date(0).toISOString(),
+    components: components.map((c) => ({
       id: c.id,
       projectId: c.projectId,
       urutan: c.urutan,
@@ -456,14 +696,14 @@ export async function getProjectDetail(projectId: string) {
       statusImport: c.statusImport as ComponentImportStatus,
       catatan: c.catatan,
     })),
-    prImports: p.prImports.map((imp) => ({
+    prImports: prImports.map((imp) => ({
       id: imp.id,
       namaFile: imp.namaFile,
       tanggalRevisi: toIsoDateStr(imp.tanggalRevisi),
       mode: imp.mode,
       createdAt: imp.createdAt.toISOString(),
     })),
-    lanes: p.lanes.map((l) => ({
+    lanes: lanes.map((l) => ({
       id: l.id,
       projectId: l.projectId,
       urutan: l.urutan,

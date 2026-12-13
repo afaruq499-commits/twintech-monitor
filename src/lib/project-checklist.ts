@@ -75,6 +75,8 @@ export interface ChecklistDetectionInput {
   hmiProgramFileUrl?: string | null;
   hmiProgramFileName?: string | null;
   hasPlcAddressesOverride?: boolean;
+  hasPanelMainOverride?: boolean;
+  hasPanelHmiOverride?: boolean;
   hasFlowchartOverride?: boolean;
   hasWiringPdfOverride?: boolean;
   hasPlcProgramOverride?: boolean;
@@ -157,9 +159,15 @@ export function deriveChecklistDetection(
         ? input.hasPlcAddressesOverride
         : Boolean(input.plcAddressesJson) && plcAddressesCount > 0,
     plcAddressesCount,
-    hasPanelMain,
+    hasPanelMain:
+      input.hasPanelMainOverride !== undefined
+        ? input.hasPanelMainOverride
+        : hasPanelMain,
     panelMainCount,
-    hasPanelHmi,
+    hasPanelHmi:
+      input.hasPanelHmiOverride !== undefined
+        ? input.hasPanelHmiOverride
+        : hasPanelHmi,
     panelHmiCount,
     hasFlowchart:
       input.hasFlowchartOverride !== undefined

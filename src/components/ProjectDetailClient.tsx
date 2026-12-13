@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -16,7 +17,9 @@ import {
   FileSpreadsheet,
   Grid,
   Layers,
+  Loader2,
   Plus,
+  RefreshCw,
   Search,
   Trash2,
   Workflow,
@@ -39,7 +42,6 @@ import {
   type WorkType,
 } from "@/lib/constants";
 import { CatalogAutocompleteInput } from "@/components/CatalogAutocompleteInput";
-import { PlcAddressTablePanel } from "@/components/PlcAddressTablePanel";
 import type { CatalogComponentDTO } from "@/lib/catalog-queries";
 import { formatRupiah, formatTanggalId } from "@/lib/date-utils";
 import { formatCatalogItemForPr } from "@/lib/pr-catalog-default";
@@ -58,15 +60,105 @@ import {
 import { ELECTRICAL_CHECKLIST_CATEGORIES } from "@/lib/electrical-checklist";
 import { ProjectFormModal } from "./ProjectFormModal";
 import { ProjectHeroHeader } from "./ProjectHeroHeader";
-import { ProjectFlowchartPngViewer } from "./ProjectFlowchartPngViewer";
-import { ProjectWiringPdfPanel } from "./ProjectWiringPdfPanel";
-import { ProjectControlPanelLayoutEditor } from "./ProjectControlPanelLayoutEditor";
 import {
   ProjectFileChecklistCard,
   type ProjectDetailTabKey,
 } from "./ProjectFileChecklistCard";
-import { ProjectPlcProgramPanel } from "./ProjectPlcProgramPanel";
-import { ProjectHmiProgramPanel } from "./ProjectHmiProgramPanel";
+
+function LazyPanelSkeleton({ label }: { label: string }) {
+  return (
+    <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-8 flex flex-col items-center justify-center gap-2.5 text-center animate-pulse">
+      <Loader2 className="w-6 h-6 text-blue-600 animate-spin" />
+      <p className="text-xs font-bold text-slate-600">{label}</p>
+    </div>
+  );
+}
+
+function LazyAssetErrorCard({
+  message,
+  onRetry,
+}: {
+  message: string;
+  onRetry: () => void;
+}) {
+  return (
+    <div className="rounded-2xl border border-rose-200 bg-rose-50/70 p-6 flex flex-col sm:flex-row items-center justify-between gap-3">
+      <div className="text-xs font-semibold text-rose-800">{message}</div>
+      <button
+        type="button"
+        onClick={onRetry}
+        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer shrink-0"
+      >
+        <RefreshCw className="w-3.5 h-3.5" />
+        Muat Ulang
+      </button>
+    </div>
+  );
+}
+
+const PlcAddressTablePanel = dynamic(
+  () =>
+    import("@/components/PlcAddressTablePanel").then(
+      (mod) => mod.PlcAddressTablePanel
+    ),
+  {
+    ssr: false,
+    loading: () => <LazyPanelSkeleton label="Memuat tabel alamat I/O PLC..." />,
+  }
+);
+
+const ProjectFlowchartPngViewer = dynamic(
+  () =>
+    import("./ProjectFlowchartPngViewer").then(
+      (mod) => mod.ProjectFlowchartPngViewer
+    ),
+  {
+    ssr: false,
+    loading: () => <LazyPanelSkeleton label="Memuat viewer flowchart..." />,
+  }
+);
+
+const ProjectWiringPdfPanel = dynamic(
+  () =>
+    import("./ProjectWiringPdfPanel").then((mod) => mod.ProjectWiringPdfPanel),
+  {
+    ssr: false,
+    loading: () => <LazyPanelSkeleton label="Memuat panel diagram wiring..." />,
+  }
+);
+
+const ProjectControlPanelLayoutEditor = dynamic(
+  () =>
+    import("./ProjectControlPanelLayoutEditor").then(
+      (mod) => mod.ProjectControlPanelLayoutEditor
+    ),
+  {
+    ssr: false,
+    loading: () => <LazyPanelSkeleton label="Memuat editor layout panel 2D/3D..." />,
+  }
+);
+
+const ProjectPlcProgramPanel = dynamic(
+  () =>
+    import("./ProjectPlcProgramPanel").then(
+      (mod) => mod.ProjectPlcProgramPanel
+    ),
+  {
+    ssr: false,
+    loading: () => <LazyPanelSkeleton label="Memuat panel program PLC..." />,
+  }
+);
+
+const ProjectHmiProgramPanel = dynamic(
+  () =>
+    import("./ProjectHmiProgramPanel").then(
+      (mod) => mod.ProjectHmiProgramPanel
+    ),
+  {
+    ssr: false,
+    loading: () => <LazyPanelSkeleton label="Memuat panel program HMI..." />,
+  }
+);
 
 interface ComponentDTO {
   id: string;
@@ -155,6 +247,16 @@ interface ProjectDetailDTO {
   hmiProgramFileSize?: number | null;
   panelLayoutJson?: string | null;
   fileChecklistJson?: string | null;
+  hasGambar?: boolean;
+  hasPlcAddresses?: boolean;
+  hasFlowchart?: boolean;
+  hasPanelLayout?: boolean;
+  hasPanelMain?: boolean;
+  hasPanelHmi?: boolean;
+  hasWiringPdf?: boolean;
+  hasPlcProgram?: boolean;
+  hasHmiProgram?: boolean;
+  updatedAt?: string;
   components: ComponentDTO[];
   prImports: {
     id: string;
@@ -164,6 +266,40 @@ interface ProjectDetailDTO {
     createdAt: string;
   }[];
   lanes: LaneDTO[];
+}
+
+type LazyJsonAssetKey = "flowchart" | "panel_layout" | "plc_addresses";
+
+interface LazyAssetEntry {
+  loaded: boolean;
+  loading: boolean;
+  data: string | null;
+  error: string | null;
+}
+
+type LazyAssetsState = Record<LazyJsonAssetKey, LazyAssetEntry>;
+
+function buildInitialLazyAssets(project: ProjectDetailDTO): LazyAssetsState {
+  return {
+    flowchart:
+      project.flowSequenceJson !== undefined && project.flowSequenceJson !== null
+        ? { loaded: true, loading: false, data: project.flowSequenceJson, error: null }
+        : project.hasFlowchart === false
+          ? { loaded: true, loading: false, data: null, error: null }
+          : { loaded: false, loading: false, data: null, error: null },
+    panel_layout:
+      project.panelLayoutJson !== undefined && project.panelLayoutJson !== null
+        ? { loaded: true, loading: false, data: project.panelLayoutJson, error: null }
+        : project.hasPanelLayout === false
+          ? { loaded: true, loading: false, data: null, error: null }
+          : { loaded: false, loading: false, data: null, error: null },
+    plc_addresses:
+      project.plcAddressesJson !== undefined && project.plcAddressesJson !== null
+        ? { loaded: true, loading: false, data: project.plcAddressesJson, error: null }
+        : project.hasPlcAddresses === false
+          ? { loaded: true, loading: false, data: null, error: null }
+          : { loaded: false, loading: false, data: null, error: null },
+  };
 }
 
 export function ProjectDetailClient({
@@ -189,10 +325,99 @@ export function ProjectDetailClient({
             : "alur-sekuens";
 
   const [tab, setTab] = useState<ProjectDetailTabKey>(initialTab);
+  const [lazyAssets, setLazyAssets] = useState<LazyAssetsState>(() =>
+    buildInitialLazyAssets(project)
+  );
+  const inFlightAssetsRef = useRef<Set<LazyJsonAssetKey>>(new Set());
+  const prevProjectIdRef = useRef(project.id);
+
+  useEffect(() => {
+    if (prevProjectIdRef.current === project.id) return;
+    prevProjectIdRef.current = project.id;
+    inFlightAssetsRef.current.clear();
+    setLazyAssets(buildInitialLazyAssets(project));
+  }, [project]);
+
+  const fetchLazyAsset = useCallback(
+    async (key: LazyJsonAssetKey, options?: { silent?: boolean }) => {
+      const silent = Boolean(options?.silent);
+      if (inFlightAssetsRef.current.has(key)) return;
+      inFlightAssetsRef.current.add(key);
+
+      if (!silent) {
+        setLazyAssets((prev) => ({
+          ...prev,
+          [key]: { ...prev[key], loading: true, error: null },
+        }));
+      }
+
+      try {
+        const res = await fetch(
+          `/api/projects/${encodeURIComponent(project.id)}/asset?type=${encodeURIComponent(key)}`,
+          { cache: "no-store" }
+        );
+        if (!res.ok) {
+          let message = "Gagal memuat data proyek.";
+          try {
+            const errBody = await res.json();
+            if (errBody?.error) message = String(errBody.error);
+          } catch {
+            // abaikan kegagalan parsing JSON error
+          }
+          throw new Error(message);
+        }
+        const json = (await res.json()) as { data?: string | null };
+        setLazyAssets((prev) => ({
+          ...prev,
+          [key]: {
+            loaded: true,
+            loading: false,
+            data: json.data ?? null,
+            error: null,
+          },
+        }));
+      } catch (err) {
+        const message =
+          err instanceof Error ? err.message : "Gagal memuat data dari server.";
+        setLazyAssets((prev) => ({
+          ...prev,
+          [key]: {
+            ...prev[key],
+            loaded: silent ? prev[key].loaded : false,
+            loading: false,
+            error: silent ? prev[key].error : message,
+          },
+        }));
+      } finally {
+        inFlightAssetsRef.current.delete(key);
+      }
+    },
+    [project.id]
+  );
+
   // Sub-accordions di dalam tab Flowchart, Wiring & Program (default tertutup saat awal):
   const [openAlurSubSections, setOpenAlurSubSections] = useState<Set<string>>(
     () => new Set()
   );
+
+  useEffect(() => {
+    if (tab === "alur-sekuens" && openAlurSubSections.has("flowchart")) {
+      const entry = lazyAssets.flowchart;
+      if (!entry.loaded && !entry.loading && !entry.error) {
+        void fetchLazyAsset("flowchart");
+      }
+    } else if (tab === "layout-panel") {
+      const entry = lazyAssets.panel_layout;
+      if (!entry.loaded && !entry.loading && !entry.error) {
+        void fetchLazyAsset("panel_layout");
+      }
+    } else if (tab === "pengelamatan-plc") {
+      const entry = lazyAssets.plc_addresses;
+      if (!entry.loaded && !entry.loading && !entry.error) {
+        void fetchLazyAsset("plc_addresses");
+      }
+    }
+  }, [tab, openAlurSubSections, lazyAssets, fetchLazyAsset]);
   const toggleAlurSubSection = (key: string) => {
     setOpenAlurSubSections((prev) => {
       const next = new Set(prev);
@@ -223,7 +448,9 @@ export function ProjectDetailClient({
         subKey = "wiring";
         elementId = "sub-wiring";
       } else if (itemKey === "pemprograman") {
-        const needsPlc = !project.plcProgramFileUrl;
+        const needsPlc = !(
+          project.hasPlcProgram ?? Boolean(project.plcProgramFileUrl)
+        );
         subKey = needsPlc ? "plc" : "hmi";
         elementId = needsPlc ? "sub-plc" : "sub-hmi";
         setOpenAlurSubSections((prev) => new Set([...prev, "plc", "hmi"]));
@@ -339,15 +566,36 @@ export function ProjectDetailClient({
     componentsCount: activeComps.length,
     lanesCount: project.lanes.length,
     scheduleCellsCount: totalSchedCells,
-    plcAddressesJson: project.plcAddressesJson,
-    panelLayoutJson: project.panelLayoutJson,
-    flowSequenceJson: project.flowSequenceJson,
+    plcAddressesJson: lazyAssets.plc_addresses.loaded
+      ? lazyAssets.plc_addresses.data
+      : null,
+    hasPlcAddressesOverride: lazyAssets.plc_addresses.loaded
+      ? undefined
+      : project.hasPlcAddresses,
+    panelLayoutJson: lazyAssets.panel_layout.loaded
+      ? lazyAssets.panel_layout.data
+      : null,
+    hasPanelMainOverride: lazyAssets.panel_layout.loaded
+      ? undefined
+      : project.hasPanelMain,
+    hasPanelHmiOverride: lazyAssets.panel_layout.loaded
+      ? undefined
+      : project.hasPanelHmi,
+    flowSequenceJson: lazyAssets.flowchart.loaded
+      ? lazyAssets.flowchart.data
+      : null,
+    hasFlowchartOverride: lazyAssets.flowchart.loaded
+      ? undefined
+      : project.hasFlowchart,
     wiringDiagramPdfUrl: project.wiringDiagramPdfUrl,
     wiringDiagramPdfName: project.wiringDiagramPdfName,
+    hasWiringPdfOverride: project.hasWiringPdf,
     plcProgramFileUrl: project.plcProgramFileUrl,
     plcProgramFileName: project.plcProgramFileName,
+    hasPlcProgramOverride: project.hasPlcProgram,
     hmiProgramFileUrl: project.hmiProgramFileUrl,
     hmiProgramFileName: project.hmiProgramFileName,
+    hasHmiProgramOverride: project.hasHmiProgram,
   });
   const checklistProgress = computeChecklistProgress(
     checklistState,
@@ -707,12 +955,24 @@ export function ProjectDetailClient({
             </button>
             {openAlurSubSections.has("flowchart") && (
               <div className="border-t border-slate-100 p-4">
-                <ProjectFlowchartPngViewer
-                  projectId={project.id}
-                  projectName={project.nama}
-                  initialDataJson={project.flowSequenceJson}
-                  onUpdateSuccess={() => router.refresh()}
-                />
+                {lazyAssets.flowchart.error ? (
+                  <LazyAssetErrorCard
+                    message={lazyAssets.flowchart.error}
+                    onRetry={() => void fetchLazyAsset("flowchart")}
+                  />
+                ) : !lazyAssets.flowchart.loaded ? (
+                  <LazyPanelSkeleton label="Mengunduh data flowchart proyek..." />
+                ) : (
+                  <ProjectFlowchartPngViewer
+                    projectId={project.id}
+                    projectName={project.nama}
+                    initialDataJson={lazyAssets.flowchart.data}
+                    onUpdateSuccess={() => {
+                      void fetchLazyAsset("flowchart", { silent: true });
+                      router.refresh();
+                    }}
+                  />
+                )}
               </div>
             )}
           </div>
@@ -820,23 +1080,35 @@ export function ProjectDetailClient({
       {/* TAB 1: LAYOUT PANEL */}
       {tab === "layout-panel" && (
         <div id="section-layout-panel" className="space-y-4">
-          <ProjectControlPanelLayoutEditor
-            projectId={project.id}
-            projectKode={project.kode}
-            projectNama={project.nama}
-            projectClient={project.client}
-            projectPic={
-              project.pic?.trim() ||
-              project.lanes?.find((l) => l.pic?.trim())?.pic?.trim() ||
-              project.lanes
-                ?.flatMap((l) => l.workItems)
-                .find((w) => w.pic?.trim())?.pic?.trim() ||
-              null
-            }
-            components={localComponents}
-            initialLayoutJson={project.panelLayoutJson}
-            onSaveSuccess={() => router.refresh()}
-          />
+          {lazyAssets.panel_layout.error ? (
+            <LazyAssetErrorCard
+              message={lazyAssets.panel_layout.error}
+              onRetry={() => void fetchLazyAsset("panel_layout")}
+            />
+          ) : !lazyAssets.panel_layout.loaded ? (
+            <LazyPanelSkeleton label="Mengunduh data layout panel 2D/3D..." />
+          ) : (
+            <ProjectControlPanelLayoutEditor
+              projectId={project.id}
+              projectKode={project.kode}
+              projectNama={project.nama}
+              projectClient={project.client}
+              projectPic={
+                project.pic?.trim() ||
+                project.lanes?.find((l) => l.pic?.trim())?.pic?.trim() ||
+                project.lanes
+                  ?.flatMap((l) => l.workItems)
+                  .find((w) => w.pic?.trim())?.pic?.trim() ||
+                null
+              }
+              components={localComponents}
+              initialLayoutJson={lazyAssets.panel_layout.data}
+              onSaveSuccess={() => {
+                void fetchLazyAsset("panel_layout", { silent: true });
+                router.refresh();
+              }}
+            />
+          )}
         </div>
       )}
 
@@ -1843,12 +2115,33 @@ export function ProjectDetailClient({
       {/* TAB 4: ALAMAT I/O */}
       {tab === "pengelamatan-plc" && (
         <div id="section-pengelamatan-plc" className="space-y-4">
-          <PlcAddressTablePanel
-            projectId={project.id}
-            projectNama={project.nama}
-            components={localComponents}
-            initialPlcAddressesJson={project.plcAddressesJson}
-          />
+          {lazyAssets.plc_addresses.error ? (
+            <LazyAssetErrorCard
+              message={lazyAssets.plc_addresses.error}
+              onRetry={() => void fetchLazyAsset("plc_addresses")}
+            />
+          ) : !lazyAssets.plc_addresses.loaded ? (
+            <LazyPanelSkeleton label="Mengunduh daftar alamat I/O PLC..." />
+          ) : (
+            <PlcAddressTablePanel
+              projectId={project.id}
+              projectNama={project.nama}
+              components={localComponents}
+              initialPlcAddressesJson={lazyAssets.plc_addresses.data}
+              onSaveSuccess={(savedJson) => {
+                setLazyAssets((prev) => ({
+                  ...prev,
+                  plc_addresses: {
+                    loaded: true,
+                    loading: false,
+                    data: savedJson,
+                    error: null,
+                  },
+                }));
+                router.refresh();
+              }}
+            />
+          )}
         </div>
       )}
 
