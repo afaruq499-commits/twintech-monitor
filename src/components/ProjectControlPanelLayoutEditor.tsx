@@ -2399,14 +2399,14 @@ export function ProjectControlPanelLayoutEditor({
               title="Desain 3D Realistis Interaktif (Bisa Diputar 360°, Digeser, & Dibuka Pintunya)"
             >
               <Rotate3d className="w-3.5 h-3.5" />
-              <span>3D Realistis</span>
+              <span>3D SolidWorks</span>
               <span className="px-1 py-0 rounded bg-slate-950/40 text-[9px] font-black text-amber-300">
                 360°
               </span>
             </button>
           </div>
 
-          {/* Toggle Mode Visual Komponen 2D: Foto Resmi vs 2D CAD Teknik */}
+          {/* Toggle Mode Visual Komponen 2D: CAD 2D Realistis vs DWG Monokrom */}
           {viewDimension === "2D" && activePanelMode !== "OUTER" && (
             <div className="flex items-center bg-slate-100 rounded-xl p-1 border border-slate-300 shadow-xs gap-1">
               <button
@@ -2417,10 +2417,10 @@ export function ProjectControlPanelLayoutEditor({
                     ? "bg-white text-slate-900 shadow-xs border border-slate-200"
                     : "text-slate-600 hover:text-slate-900"
                 }`}
-                title="Tampilkan foto produk resmi pabrikan (fallback kotak ISO jika belum ada)"
+                title="Tampilkan gambar teknik CAD 2D ortografis berwarna sesuai DWG pabrikan"
               >
                 <ImageIcon className="w-3.5 h-3.5 text-blue-600" />
-                <span>Foto Resmi</span>
+                <span>CAD 2D Realistis</span>
               </button>
               <button
                 type="button"
@@ -2430,10 +2430,10 @@ export function ProjectControlPanelLayoutEditor({
                     ? "bg-slate-900 text-white shadow-xs"
                     : "text-slate-600 hover:text-slate-900"
                 }`}
-                title="Tampilkan garis vektor 2D CAD (.DXF) resmi atau blok ISO monokrom"
+                title="Tampilkan gambar kerja garis DWG hitam-putih monokrom standar teknik ISO"
               >
                 <FileCode2 className="w-3.5 h-3.5 text-emerald-500" />
-                <span>2D CAD Teknik</span>
+                <span>DWG Monokrom</span>
               </button>
             </div>
           )}
