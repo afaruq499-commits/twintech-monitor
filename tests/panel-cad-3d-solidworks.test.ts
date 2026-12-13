@@ -112,9 +112,14 @@ describe("SolidWorks 3D CAD Builders & Profiles", () => {
         minDepth: 40,
       },
       {
-        item: makeItem({ name: "Uticon Socket", category: "SOCKET_OUTLET", specificModel: "SOCKET_OUTLET", widthMm: 45, heightMm: 75 }),
+        item: makeItem({ name: "Stop Kontak 1 Hole SN 16", partType: "SN-16", category: "OTHER", widthMm: 45, heightMm: 75 }),
         expectedKind: "SOCKET_OUTLET",
-        minDepth: 35,
+        minDepth: 60,
+      },
+      {
+        item: makeItem({ name: "FORT FTK-250 DIN Rail Socket", partType: "FTK-250", category: "SOCKET_OUTLET", specificModel: "SOCKET_OUTLET", widthMm: 45, heightMm: 75 }),
+        expectedKind: "SOCKET_OUTLET",
+        minDepth: 60,
       },
       {
         item: makeItem({ name: "HMI 10 Inch", category: "HMI", specificModel: "HMI_10INCH", widthMm: 270, heightMm: 212 }),
@@ -260,5 +265,36 @@ describe("SolidWorks 3D CAD Builders & Profiles", () => {
     expect(doorMat.opacity).toBeCloseTo(0.25, 4);
 
     disposeObject3D(built.root);
+  });
+
+  it("builds DIN-rail FORT FTK-250 / SN-16 3D socket with hollow Schuko ExtrudeGeometry bore seated on DIN rail", () => {
+    const profile = getSolidModelProfile(
+      makeItem({ id: "sn16", name: "Stop Kontak 1 Hole SN 16", partType: "SN-016", category: "OTHER", widthMm: 45, heightMm: 75 })
+    );
+    expect(profile.kind).toBe("SOCKET_OUTLET");
+    expect(profile.zBaseMm).toBe(7.5);
+    expect(profile.depthMm).toBe(62);
+
+    const grp = buildPanelItem3DGroup(
+      makeItem({ id: "ftk", name: "FORT FTK-250", partType: "FTK-250", category: "SOCKET_OUTLET", specificModel: "SOCKET_OUTLET", widthMm: 45, heightMm: 75 }),
+      { showEdges: true }
+    );
+    const counts = countMeshesAndEdges(grp);
+    expect(counts.meshes).toBeGreaterThanOrEqual(10);
+    expect(counts.edges).toBeGreaterThanOrEqual(10);
+
+    let hasExtrudeBore = false;
+    grp.traverse((obj) => {
+      const m = obj as THREE.Mesh;
+      if (m.isMesh && m.geometry instanceof THREE.ExtrudeGeometry) {
+        hasExtrudeBore = true;
+      }
+    });
+    expect(hasExtrudeBore).toBe(true);
+
+    const box = new THREE.Box3().setFromObject(grp);
+    expect(box.min.z).toBeLessThanOrEqual(0.5);
+    expect(box.max.z).toBeGreaterThanOrEqual(65);
+    disposeObject3D(grp);
   });
 });

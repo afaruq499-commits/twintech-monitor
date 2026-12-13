@@ -2050,18 +2050,18 @@ function resolveBasePartVisualSpec(
       ],
     };
   }
-  if (/stop\s*kontak|uticon|socket\s*outlet|power\s*outlet|steker/i.test(combined)) {
+  if (/stop\s*kontak|uticon|socket\s*outlet|power\s*outlet|steker|sn[-\s]?0?16|ftk[-\s]?250/i.test(combined)) {
     return {
       archetype: "SOCKET_OUTLET",
-      categoryLabel: "Stop Kontak Maintenance",
+      categoryLabel: "Stop Kontak DIN Rail 1 Hole",
       color: "white",
       poleCount: 1,
       sensorThread: "RECT",
       badgeText: "OUTLET 220V",
-      cutoutText: "DIN / Plate",
+      cutoutText: "DIN Rail TS35 (45×75mm)",
       selectorInfo: null,
       buyingTips: [
-        "Cek tipe mounting (DIN rail module vs tempel plat) dan rating 16A 250V.",
+        "Cek tipe mounting (DIN rail module FTK-250 / SN-16 vs tempel plat) dan rating 16A 250V.",
       ],
     };
   }

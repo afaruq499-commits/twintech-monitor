@@ -2053,93 +2053,201 @@ function renderTerminalDwg(ctx: DrawCtx) {
 }
 
 function renderSocketOutletDwg(ctx: DrawCtx) {
-  const { w, h, stroke, detailStroke, label } = ctx;
+  const { w, h, stroke, detailStroke, dimStroke, label } = ctx;
   const cx = w / 2;
-  const cy = h * 0.48;
-  const rWell = Math.min(w, h) * 0.34;
+  const cy = h * 0.5;
+  const rWell = Math.min(w * 0.41, h * 0.275);
+  const topH = h * 0.2;
+  const midY = topH;
+  const midH = h * 0.6;
+  const botY = topH + midH;
+  const botH = h - botY - 2;
+  const topTag =
+    /^(SOCKET|SN-16|FTK-250|STOP)/i.test(label) ? "FORT" : label.slice(0, 7);
 
   return (
     <g>
+      {/* Klip pengunci DIN-rail warna biru menonjol tipis di bagian tengah bawah */}
+      <rect
+        x={cx - 4.5}
+        y={h - 2.6}
+        width="9"
+        height="2.4"
+        rx="0.6"
+        fill={pal(ctx, "#2563eb", "#cbd5e1")}
+        stroke={stroke}
+        strokeWidth="0.45"
+      />
+
+      {/* Bodi dasar modular DIN-rail 2.5 module (FORT FTK-250 / SN-16) */}
       <rect
         x="0.5"
         y="0.5"
         width={w - 1}
-        height={h - 1}
-        rx="2"
-        fill={pal(ctx, "#f8fafc", "#ffffff")}
+        height={h - 2.4}
+        rx="1.2"
+        fill={pal(ctx, "#e8e9e4", "#ffffff")}
         stroke={stroke}
         strokeWidth={ctx.isSelected ? 1.7 : 0.85}
       />
+
+      {/* Bahu atas recessed: 1 terowongan sekrup PE di kiri + silkscreen merek kanan */}
       <rect
-        x="3"
-        y="3"
-        width={w - 6}
-        height={h - 6}
-        rx="1.5"
-        fill={pal(ctx, "#ffffff", "#ffffff")}
+        x="0.8"
+        y="0.8"
+        width={w - 1.6}
+        height={topH - 0.8}
+        fill={pal(ctx, "#dcdfd9", "#f8fafc")}
         stroke={detailStroke}
         strokeWidth="0.4"
       />
-      {/* Sumur bulat stop kontak Type-F / Schuko */}
       <circle
-        cx={cx}
-        cy={cy}
-        r={rWell}
-        fill={pal(ctx, "#e2e8f0", "#ffffff")}
+        cx={w * 0.26}
+        cy={topH * 0.52}
+        r={Math.min(4.2, w * 0.095)}
+        fill={pal(ctx, "#475569", "#ffffff")}
         stroke={stroke}
-        strokeWidth="0.65"
+        strokeWidth="0.45"
       />
-      <circle
-        cx={cx}
-        cy={cy}
-        r={rWell * 0.78}
-        fill={pal(ctx, "#f1f5f9", "#ffffff")}
-        stroke={detailStroke}
-        strokeWidth="0.4"
-      />
-      {/* Lubang pin kiri & kanan */}
-      <circle
-        cx={cx - rWell * 0.38}
-        cy={cy}
-        r={Math.max(1.5, rWell * 0.12)}
-        fill="#0f172a"
-      />
-      <circle
-        cx={cx + rWell * 0.38}
-        cy={cy}
-        r={Math.max(1.5, rWell * 0.12)}
-        fill="#0f172a"
-      />
-      {/* Klip arde kuningan atas & bawah */}
-      <rect
-        x={cx - 1.5}
-        y={cy - rWell * 0.85}
-        width="3"
-        height="3.2"
-        fill={pal(ctx, "#d97706", "#ffffff")}
-        stroke={stroke}
-        strokeWidth="0.3"
-      />
-      <rect
-        x={cx - 1.5}
-        y={cy + rWell * 0.85 - 3.2}
-        width="3"
-        height="3.2"
-        fill={pal(ctx, "#d97706", "#ffffff")}
-        stroke={stroke}
-        strokeWidth="0.3"
-      />
+      {renderScrewTerminal(
+        w * 0.26,
+        topH * 0.52,
+        Math.min(2.6, w * 0.06),
+        stroke,
+        pal(ctx, "#cbd5e1", "#ffffff"),
+        detailStroke
+      )}
       <text
-        x={cx}
-        y={h - 3.2}
+        x={w * 0.68}
+        y={topH * 0.62}
         textAnchor="middle"
-        fontSize="4"
+        fontSize={Math.max(4.4, Math.min(6.4, w * 0.13))}
         fontFamily="monospace"
         fontWeight="bold"
         fill="#0f172a"
       >
-        {label}
+        {topTag}
       </text>
+
+      {/* Blok tengah 45x45mm menonjol depan */}
+      <rect
+        x="0.8"
+        y={midY}
+        width={w - 1.6}
+        height={midH}
+        fill={pal(ctx, "#f4f5f0", "#ffffff")}
+        stroke={stroke}
+        strokeWidth="0.65"
+      />
+
+      {/* Sumur bulat Schuko dalam */}
+      <circle
+        cx={cx}
+        cy={cy}
+        r={rWell}
+        fill={pal(ctx, "#d4d7d1", "#ffffff")}
+        stroke={stroke}
+        strokeWidth="0.7"
+      />
+      <circle
+        cx={cx}
+        cy={cy}
+        r={rWell * 0.86}
+        fill={pal(ctx, "#dcdfd9", "#ffffff")}
+        stroke={detailStroke}
+        strokeWidth="0.4"
+      />
+
+      {/* Lekuk pemandu steker di sisi kiri & kanan sumur */}
+      <rect
+        x={cx - rWell - 0.6}
+        y={cy - 2.2}
+        width="2.2"
+        height="4.4"
+        fill={pal(ctx, "#cbd5e1", "#f8fafc")}
+        stroke={detailStroke}
+        strokeWidth="0.35"
+      />
+      <rect
+        x={cx + rWell - 1.6}
+        y={cy - 2.2}
+        width="2.2"
+        height="4.4"
+        fill={pal(ctx, "#cbd5e1", "#f8fafc")}
+        stroke={detailStroke}
+        strokeWidth="0.35"
+      />
+
+      {/* Klip arde pegas krom Schuko di bagian atas & bawah sumur */}
+      <path
+        d={`M ${cx - 2.4} ${cy - rWell * 0.94} L ${cx + 2.4} ${cy - rWell * 0.94} L ${cx + 1.8} ${cy - rWell * 0.72} L ${cx - 1.8} ${cy - rWell * 0.72} Z`}
+        fill={pal(ctx, "#94a3b8", "#e2e8f0")}
+        stroke={stroke}
+        strokeWidth="0.35"
+      />
+      <path
+        d={`M ${cx - 2.4} ${cy + rWell * 0.94} L ${cx + 2.4} ${cy + rWell * 0.94} L ${cx + 1.8} ${cy + rWell * 0.72} L ${cx - 1.8} ${cy + rWell * 0.72} Z`}
+        fill={pal(ctx, "#94a3b8", "#e2e8f0")}
+        stroke={stroke}
+        strokeWidth="0.35"
+      />
+
+      {/* Lubang pin daya horizontal kiri & kanan + sekrup pengikat tengah */}
+      <circle
+        cx={cx - rWell * 0.44}
+        cy={cy}
+        r={Math.max(1.7, rWell * 0.14)}
+        fill="#0f172a"
+        stroke={dimStroke}
+        strokeWidth="0.3"
+      />
+      <circle
+        cx={cx + rWell * 0.44}
+        cy={cy}
+        r={Math.max(1.7, rWell * 0.14)}
+        fill="#0f172a"
+        stroke={dimStroke}
+        strokeWidth="0.3"
+      />
+      <circle
+        cx={cx}
+        cy={cy}
+        r="1.2"
+        fill={pal(ctx, "#94a3b8", "#ffffff")}
+        stroke={detailStroke}
+        strokeWidth="0.3"
+      />
+
+      {/* Bahu bawah recessed: 2 terowongan sekrup klem L & N */}
+      <rect
+        x="0.8"
+        y={botY}
+        width={w - 1.6}
+        height={botH}
+        fill={pal(ctx, "#dcdfd9", "#f8fafc")}
+        stroke={detailStroke}
+        strokeWidth="0.4"
+      />
+      {[w * 0.28, w * 0.72].map((sx, idx) => (
+        <g key={idx}>
+          <circle
+            cx={sx}
+            cy={botY + botH * 0.5}
+            r={Math.min(4.2, w * 0.095)}
+            fill={pal(ctx, "#475569", "#ffffff")}
+            stroke={stroke}
+            strokeWidth="0.45"
+          />
+          {renderScrewTerminal(
+            sx,
+            botY + botH * 0.5,
+            Math.min(2.6, w * 0.06),
+            stroke,
+            pal(ctx, "#cbd5e1", "#ffffff"),
+            detailStroke
+          )}
+        </g>
+      ))}
     </g>
   );
 }
@@ -2764,7 +2872,10 @@ export function CadDwg2DPartRenderer({
     content = renderHubSwitchDwg(ctx);
   } else if (cat === "TERMINAL" || spec === "DIN_STOPPER") {
     content = renderTerminalDwg(ctx);
-  } else if (cat === "SOCKET_OUTLET" || /UTICON|SOCKET|STOP KONTAK/i.test(hay)) {
+  } else if (
+    cat === "SOCKET_OUTLET" ||
+    /UTICON|SOCKET|STOP KONTAK|SN[-\s]?0?16|FTK[-\s]?250/i.test(hay)
+  ) {
     content = renderSocketOutletDwg(ctx);
   } else if (cat === "HMI") {
     content = renderHmiDwg(ctx);

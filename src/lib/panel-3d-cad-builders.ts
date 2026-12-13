@@ -316,13 +316,16 @@ export function getSolidModelProfile(item: PanelLayoutItem): SolidModelProfile {
     };
   }
 
-  if (cat === "SOCKET_OUTLET" || /UTICON|SOCKET|STOP KONTAK/i.test(hay)) {
+  if (
+    cat === "SOCKET_OUTLET" ||
+    /UTICON|SOCKET|STOP KONTAK|SN[-\s]?0?16|FTK[-\s]?250/i.test(hay)
+  ) {
     return {
       kind: "SOCKET_OUTLET",
       widthMm: w,
       heightMm: h,
-      depthMm: 42,
-      zBaseMm: 0,
+      depthMm: 62,
+      zBaseMm: 7.5,
       rearDepthMm: 0,
       isDoorMounted: false,
       label,
@@ -1335,23 +1338,117 @@ function buildSocketOutlet3D(
   w: number,
   h: number,
   depth: number,
+  zBase: number,
   label: string,
   wireframe: boolean,
   opts: CadBuildOptions
 ) {
-  const plateMat = createFrontStickerMaterialArray(
-    makeMat(0xf8fafc, wireframe, { roughness: 0.35 }),
-    { bg: "#f8fafc", title: label, subtitle: "220VAC", textColor: "#0f172a" },
+  addDinClipAndChassis(group, w, h, zBase, wireframe, opts);
+
+  const rearBodyMat = makeMat(0xe5e7e2, wireframe, { roughness: 0.42 });
+  const shoulderMat = makeMat(0xdcdfd9, wireframe, { roughness: 0.46 });
+  const frontMat = makeMat(0xf4f5f0, wireframe, { roughness: 0.36 });
+  const boreMat = makeMat(0x0f172a, wireframe, { roughness: 0.65 });
+  const screwMat = makeMat(0xcbd5e1, wireframe, { metalness: 0.78, roughness: 0.24 });
+  const chromeMat = makeMat(0xcbd5e1, wireframe, { metalness: 0.85, roughness: 0.2 });
+  const latchMat = makeMat(0x2563eb, wireframe, { roughness: 0.4 });
+
+  // Klip biru pelepas DIN rail di bagian tengah bawah
+  addSolidBox(group, 8, 6, 4, 0, -h / 2 - 2, 2.5, latchMat, opts);
+
+  // Bodi utama polyamide belakang (modular 45 x 75mm)
+  const rearD = Math.max(18, depth * 0.55);
+  const shD = 8;
+  const frontD = Math.max(12, depth - rearD - shD);
+  addSolidBox(group, w, h, rearD, 0, 0, zBase + rearD / 2, rearBodyMat, opts);
+
+  // Bahu terminal atas (1 sekrup PE di kiri + silkscreen merek FORT/tag di kanan)
+  const shZ = zBase + rearD + shD / 2;
+  const topShH = h * 0.2;
+  const topTag =
+    /^(SOCKET|SN-16|FTK-250|STOP)/i.test(label) ? "FORT" : label.slice(0, 8);
+  const topSilkMat = createFrontStickerMaterialArray(
+    shoulderMat,
+    {
+      bg: "#dcdfd9",
+      title: `  ${topTag}`,
+      textColor: "#0f172a",
+      widthPx: 256,
+      heightPx: 128,
+    },
     wireframe
   );
-  const ringMat = makeMat(0xe2e8f0, wireframe, { roughness: 0.4 });
-  const boreMat = makeMat(0x0f172a, wireframe, { roughness: 0.6 });
-  const r = Math.min(w, h) * 0.32;
+  addSolidBox(group, w, topShH, shD, 0, h * 0.4, shZ, topSilkMat, opts);
+  addSolidCylinder(group, 3.8, 3.8, 2.5, 16, -w * 0.22, h * 0.4, zBase + rearD + shD - 0.5, boreMat, opts);
+  addSolidCylinder(group, 2.3, 2.3, 3.2, 12, -w * 0.22, h * 0.4, zBase + rearD + shD, screwMat, opts);
 
-  addSolidBox(group, w, h, depth - 8, 0, 0, (depth - 8) / 2, plateMat, opts);
-  addSolidCylinder(group, r, r, 10, 24, 0, 2, depth - 4, ringMat, opts);
-  addSolidCylinder(group, r * 0.24, r * 0.24, 3, 12, -r * 0.38, 2, depth + 0.5, boreMat, opts);
-  addSolidCylinder(group, r * 0.24, r * 0.24, 3, 12, r * 0.38, 2, depth + 0.5, boreMat, opts);
+  // Bahu terminal bawah (2 lubang terowongan sekrup L & N)
+  addSolidBox(group, w, topShH, shD, 0, -h * 0.4, shZ, shoulderMat, opts);
+  for (const sx of [-w * 0.22, w * 0.22]) {
+    addSolidCylinder(group, 3.8, 3.8, 2.5, 16, sx, -h * 0.4, zBase + rearD + shD - 0.5, boreMat, opts);
+    addSolidCylinder(group, 2.3, 2.3, 3.2, 12, sx, -h * 0.4, zBase + rearD + shD, screwMat, opts);
+  }
+
+  // Blok tengah 45x45mm menonjol depan dengan SUMUR LINGKARAN SCHUKO BERLUBANG NYATA
+  const midH = h * 0.6;
+  const r = Math.min(w * 0.4, h * 0.26);
+  const wallShape = new THREE.Shape();
+  wallShape.moveTo(-w / 2, -midH / 2);
+  wallShape.lineTo(w / 2, -midH / 2);
+  wallShape.lineTo(w / 2, midH / 2);
+  wallShape.lineTo(-w / 2, midH / 2);
+  wallShape.closePath();
+
+  const holePath = new THREE.Path();
+  holePath.absarc(0, 0, r, 0, Math.PI * 2, true);
+  wallShape.holes.push(holePath);
+
+  const shroudGeo = new THREE.ExtrudeGeometry(wallShape, {
+    depth: frontD,
+    bevelEnabled: false,
+    curveSegments: 28,
+  });
+  const shroudZStart = zBase + rearD + shD;
+  const shroudMesh = new THREE.Mesh(shroudGeo, frontMat);
+  shroudMesh.position.set(0, 0, shroudZStart);
+  shroudMesh.castShadow = true;
+  shroudMesh.receiveShadow = true;
+  if (opts.showEdges !== false) {
+    addSolidWorksEdges(shroudMesh, 0x1e293b);
+  }
+  group.add(shroudMesh);
+
+  // Pelat dasar sumur Schuko + lubang pin horizontal + sekrup tengah + klip arde krom
+  addSolidCylinder(group, r + 0.5, r + 0.5, 1.5, 24, 0, 0, shroudZStart + 0.5, shoulderMat, opts);
+  addSolidCylinder(group, r * 0.14, r * 0.14, 2.5, 12, -r * 0.45, 0, shroudZStart + 1.2, boreMat, opts);
+  addSolidCylinder(group, r * 0.14, r * 0.14, 2.5, 12, r * 0.45, 0, shroudZStart + 1.2, boreMat, opts);
+  addSolidCylinder(group, 1.4, 1.4, 2.2, 10, 0, 0, shroudZStart + 1.4, screwMat, opts);
+
+  const earthLen = Math.max(8, frontD * 0.72);
+  for (const side of [-1, 1]) {
+    addSolidBox(
+      group,
+      4.5,
+      2.2,
+      earthLen,
+      0,
+      side * (r - 1.3),
+      shroudZStart + 2 + earthLen / 2,
+      chromeMat,
+      opts
+    );
+    addSolidBox(
+      group,
+      2.2,
+      4.5,
+      earthLen * 0.8,
+      side * (r - 0.9),
+      0,
+      shroudZStart + 2 + earthLen * 0.4,
+      shoulderMat,
+      opts
+    );
+  }
 }
 
 function buildHmi3D(
@@ -1637,7 +1734,7 @@ export function buildPanelItem3DGroup(
       buildTerminal3D(group, profile.widthMm, profile.heightMm, profile.depthMm, profile.zBaseMm, item, wf, opts);
       break;
     case "SOCKET_OUTLET":
-      buildSocketOutlet3D(group, profile.widthMm, profile.heightMm, profile.depthMm, profile.label, wf, opts);
+      buildSocketOutlet3D(group, profile.widthMm, profile.heightMm, profile.depthMm, profile.zBaseMm, profile.label, wf, opts);
       break;
     case "HMI":
       buildHmi3D(group, profile.widthMm, profile.heightMm, profile.depthMm, profile.rearDepthMm, profile.label, wf, opts);

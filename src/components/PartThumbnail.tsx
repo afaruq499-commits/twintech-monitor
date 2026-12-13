@@ -23,15 +23,18 @@ import {
   resolveOfficialPartAsset,
   type OfficialAssetResolution,
 } from "@/lib/official-part-assets";
+import { CadDwg2DPartRenderer } from "./panel-layout/CadDwg2DPartRenderer";
 
 function OfficialThumbnailContent({
   asset,
+  archetype,
   categoryLabel,
   partType,
   partName,
   compact = false,
 }: {
   asset: OfficialAssetResolution;
+  archetype: string;
   categoryLabel: string;
   partType?: string | null;
   partName?: string | null;
@@ -58,6 +61,31 @@ function OfficialThumbnailContent({
         loading="lazy"
         className="w-full h-full object-contain p-1 bg-white select-none"
       />
+    );
+  }
+  if (archetype === "SOCKET_OUTLET") {
+    return (
+      <svg
+        viewBox="0 0 45 75"
+        className="w-full h-full p-0.5 bg-white select-none"
+      >
+        <CadDwg2DPartRenderer
+          item={{
+            id: "thumb-sock",
+            type: "COMPONENT",
+            name: alt,
+            partType: partType || undefined,
+            partName: partName || undefined,
+            category: "SOCKET_OUTLET",
+            specificModel: "SOCKET_OUTLET",
+            xMm: 0,
+            yMm: 0,
+            widthMm: 45,
+            heightMm: 75,
+          }}
+          mode="REALISTIC"
+        />
+      </svg>
     );
   }
 
@@ -204,6 +232,7 @@ export const PartThumbnail = memo(function PartThumbnail({
     >
       <OfficialThumbnailContent
         asset={officialAsset}
+        archetype={spec.archetype}
         categoryLabel={spec.categoryLabel}
         partType={partType}
         partName={partName}
@@ -286,6 +315,7 @@ export const PartThumbnail = memo(function PartThumbnail({
                   <div className="w-40 h-40 shrink-0 rounded-2xl border-2 border-slate-200 bg-white p-1.5 shadow-inner overflow-hidden">
                     <OfficialThumbnailContent
                       asset={officialAsset}
+                      archetype={spec.archetype}
                       categoryLabel={spec.categoryLabel}
                       partType={partType}
                       partName={partName}

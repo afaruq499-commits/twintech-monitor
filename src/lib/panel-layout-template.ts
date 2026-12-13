@@ -610,6 +610,10 @@ export function isNameplateOrEnclosureShell(
     ptName.includes("STOP KONTAK") ||
     ptName.includes("UTICON") ||
     ptName.includes("SN-016") ||
+    ptName.includes("SN-16") ||
+    ptName.includes("SN 16") ||
+    ptName.includes("FTK-250") ||
+    ptName.includes("FTK 250") ||
     ptName.includes("CR-2801") ||
     ptName.includes("HDV") ||
     ptName.includes("STOPPER");
@@ -816,6 +820,19 @@ export function isHmiPanelComponent(
     t.includes("STOP KONTAK") ||
     t.includes("UTICON") ||
     t.includes("SN-016") ||
+    t.includes("SN-16") ||
+    t.includes("SN 16") ||
+    t.includes("FTK-250") ||
+    t.includes("FTK 250") ||
+    t.includes("SN-016") ||
+    t.includes("SN-16") ||
+    t.includes("SN 16") ||
+    t.includes("FTK-250") ||
+    t.includes("FTK 250") ||
+    t.includes("SN-16") ||
+    t.includes("SN 16") ||
+    t.includes("FTK-250") ||
+    t.includes("FTK 250") ||
     t.includes("CR-2801") ||
     t.includes("RELAY") ||
     t.includes("POWER SUPPLY") ||
@@ -997,6 +1014,15 @@ export function classifyPrComponent(
     t.includes("STOP KONTAK") ||
     t.includes("UTICON") ||
     t.includes("SN-016") ||
+    t.includes("SN-16") ||
+    t.includes("SN 16") ||
+    t.includes("FTK-250") ||
+    t.includes("FTK 250") ||
+    t.includes("SN-016") ||
+    t.includes("SN-16") ||
+    t.includes("SN 16") ||
+    t.includes("FTK-250") ||
+    t.includes("FTK 250") ||
     (t.includes("KABEL") && t.includes("DUCT")) ||
     t.includes("BUSBAR") ||
     t.includes("GROUND") ||
@@ -1114,6 +1140,11 @@ export function classifyHmiPrComponent(
     t.includes("T30-") ||
     t.includes("STOP KONTAK") ||
     t.includes("UTICON") ||
+    t.includes("SN-016") ||
+    t.includes("SN-16") ||
+    t.includes("SN 16") ||
+    t.includes("FTK-250") ||
+    t.includes("FTK 250") ||
     (t.includes("KABEL") && t.includes("DUCT")) ||
     t.includes("DIN RAIL") ||
     t.includes("BOX PANEL") ||
@@ -1789,12 +1820,23 @@ export function inferComponentVisual(
       specificModel: "DIN_STOPPER",
     };
   }
-  if (combined.includes("STOP KONTAK") || combined.includes("UTICON") || combined.includes("SN-016")) {
+  if (
+    combined.includes("STOP KONTAK") ||
+    combined.includes("UTICON") ||
+    /SN[-\s]?0?16|FTK[-\s]?250/i.test(combined)
+  ) {
+    const defaultTag = combined.includes("UTICON")
+      ? "UTICON"
+      : /FTK[-\s]?250/i.test(combined)
+        ? "FTK-250"
+        : /SN[-\s]?0?16/i.test(combined)
+          ? "SN-16"
+          : "SOCKET";
     return {
       category: "SOCKET_OUTLET",
       widthMm: 45,
       heightMm: 75,
-      defaultTag: "UTICON",
+      defaultTag,
       specificModel: "SOCKET_OUTLET",
     };
   }
