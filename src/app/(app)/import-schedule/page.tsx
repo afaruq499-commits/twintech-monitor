@@ -1,11 +1,11 @@
 import { Suspense } from "react";
 import { ScheduleImportClient } from "@/components/ScheduleImportClient";
-import { getProjectsOverview } from "@/lib/data-queries";
+import { getProjectsBasicList } from "@/lib/data-queries";
 
 export const dynamic = "force-dynamic";
 
 export default async function ScheduleImportPage() {
-  const projects = await getProjectsOverview();
+  const projects = await getProjectsBasicList();
 
   return (
     <Suspense
@@ -21,7 +21,7 @@ export default async function ScheduleImportPage() {
           kode: p.kode,
           nama: p.nama,
           client: p.client,
-          lanesCount: p.lanes.length,
+          lanesCount: p.lanesCount,
         }))}
       />
     </Suspense>

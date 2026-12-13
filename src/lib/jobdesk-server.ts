@@ -1,4 +1,5 @@
 import { fromIsoDateStr, toIsoDateStr, todayIsoLocal } from "@/lib/date-utils";
+import { getProjectPresenceFlagsMap } from "@/lib/data-queries";
 import { prisma } from "@/lib/db";
 import {
   createDefaultJobdeskPlanData,
@@ -26,78 +27,105 @@ export interface LoadJobdeskOptions {
 }
 
 async function queryActiveProjectInputs(): Promise<ProjectJobdeskSourceInput[]> {
-  const projectsRaw = await prisma.project.findMany({
-    where: { status: { not: "SELESAI" } },
-    include: {
-      components: {
-        select: {
-          statusPembelian: true,
-          statusImport: true,
+  const [projectsRaw, flagsMap] = await Promise.all([
+    prisma.project.findMany({
+      where: { status: { not: "SELESAI" } },
+      select: {
+        id: true,
+        kode: true,
+        nama: true,
+        client: true,
+        status: true,
+        prioritas: true,
+        deadline: true,
+        urutanManual: true,
+        warna: true,
+        pic: true,
+        prStatus: true,
+        wiringDiagramPdfName: true,
+        plcProgramFileName: true,
+        hmiProgramFileName: true,
+        fileChecklistJson: true,
+        components: {
+          select: {
+            statusPembelian: true,
+            statusImport: true,
+          },
         },
-      },
-      lanes: {
-        orderBy: { urutan: "asc" },
-        include: {
-          workItems: {
-            orderBy: { urutan: "asc" },
-            include: {
-              scheduleCells: {
-                orderBy: { tanggal: "asc" },
-                select: {
-                  tanggal: true,
-                  status: true,
+        lanes: {
+          orderBy: { urutan: "asc" },
+          select: {
+            id: true,
+            nama: true,
+            pic: true,
+            workItems: {
+              orderBy: { urutan: "asc" },
+              select: {
+                id: true,
+                jenis: true,
+                judul: true,
+                pic: true,
+                scheduleCells: {
+                  orderBy: { tanggal: "asc" },
+                  select: {
+                    tanggal: true,
+                    status: true,
+                  },
                 },
               },
             },
           },
         },
       },
-    },
-    orderBy: [{ urutanManual: "asc" }, { deadline: "asc" }],
-  });
+      orderBy: [{ urutanManual: "asc" }, { deadline: "asc" }],
+    }),
+    getProjectPresenceFlagsMap(),
+  ]);
 
-  return projectsRaw.map((p) => ({
-    id: p.id,
-    kode: p.kode,
-    nama: p.nama,
-    client: p.client,
-    status: p.status,
-    prioritas: p.prioritas,
-    deadline: toIsoDateStr(p.deadline),
-    urutanManual: p.urutanManual,
-    warna: p.warna,
-    pic: p.pic,
-    prStatus: p.prStatus,
-    plcAddressesJson: p.plcAddressesJson,
-    panelLayoutJson: p.panelLayoutJson,
-    flowSequenceJson: p.flowSequenceJson,
-    wiringDiagramPdfUrl: p.wiringDiagramPdfUrl,
-    wiringDiagramPdfName: p.wiringDiagramPdfName,
-    plcProgramFileUrl: p.plcProgramFileUrl,
-    plcProgramFileName: p.plcProgramFileName,
-    hmiProgramFileUrl: p.hmiProgramFileUrl,
-    hmiProgramFileName: p.hmiProgramFileName,
-    fileChecklistJson: p.fileChecklistJson,
-    components: p.components.map((c) => ({
-      statusPembelian: c.statusPembelian,
-      statusImport: c.statusImport,
-    })),
-    lanes: p.lanes.map((l) => ({
-      id: l.id,
-      nama: l.nama,
-      pic: l.pic,
-      workItems: l.workItems.map((wi) => ({
-        id: wi.id,
-        jenis: wi.jenis,
-        judul: wi.judul,
-        pic: wi.pic,
-        scheduleCells: wi.scheduleCells.map((sc) => ({
-          tanggal: toIsoDateStr(sc.tanggal),
-          status: sc.status,
+  return projectsRaw.map((p) => {
+    const flags = flagsMap.get(p.id);
+    return {
+      id: p.id,
+      kode: p.kode,
+      nama: p.nama,
+      client: p.client,
+      status: p.status,
+      prioritas: p.prioritas,
+      deadline: toIsoDateStr(p.deadline),
+      urutanManual: p.urutanManual,
+      warna: p.warna,
+      pic: p.pic,
+      prStatus: p.prStatus,
+      wiringDiagramPdfName: p.wiringDiagramPdfName,
+      plcProgramFileName: p.plcProgramFileName,
+      hmiProgramFileName: p.hmiProgramFileName,
+      fileChecklistJson: p.fileChecklistJson,
+      hasPlcAddressesOverride: flags?.hasPlcAddresses ?? false,
+      hasFlowchartOverride: flags?.hasFlowchart ?? false,
+      hasWiringPdfOverride: flags?.hasWiringPdf ?? false,
+      hasPlcProgramOverride: flags?.hasPlcProgram ?? false,
+      hasHmiProgramOverride: flags?.hasHmiProgram ?? false,
+      components: p.components.map((c) => ({
+        statusPembelian: c.statusPembelian,
+        statusImport: c.statusImport,
+      })),
+      lanes: p.lanes.map((l) => ({
+        id: l.id,
+        nama: l.nama,
+        pic: l.pic,
+        workItems: l.workItems.map((wi) => ({
+          id: wi.id,
+          jenis: wi.jenis,
+          judul: wi.judul,
+          pic: wi.pic,
+          scheduleCells: wi.scheduleCells.map((sc) => ({
+            tanggal: toIsoDateStr(sc.tanggal),
+            status: sc.status,
+          })),
         })),
       })),
-    })),
-  }));
+    };
+  });
 }
 
 /**

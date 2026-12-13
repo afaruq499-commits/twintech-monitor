@@ -74,6 +74,11 @@ export interface ChecklistDetectionInput {
   plcProgramFileName?: string | null;
   hmiProgramFileUrl?: string | null;
   hmiProgramFileName?: string | null;
+  hasPlcAddressesOverride?: boolean;
+  hasFlowchartOverride?: boolean;
+  hasWiringPdfOverride?: boolean;
+  hasPlcProgramOverride?: boolean;
+  hasHmiProgramOverride?: boolean;
 }
 
 export interface ChecklistProgressResult {
@@ -106,7 +111,7 @@ export function deriveChecklistDetection(
   input: ChecklistDetectionInput
 ): ChecklistDetectionSummary {
   let plcAddressesCount = 0;
-  if (input.plcAddressesJson) {
+  if (input.hasPlcAddressesOverride === undefined && input.plcAddressesJson) {
     try {
       const parsedPlc = JSON.parse(input.plcAddressesJson);
       if (Array.isArray(parsedPlc)) {
@@ -147,18 +152,33 @@ export function deriveChecklistDetection(
     componentsCount: input.componentsCount,
     lanesCount: input.lanesCount,
     scheduleCellsCount: input.scheduleCellsCount,
-    hasPlcAddresses: Boolean(input.plcAddressesJson) && plcAddressesCount > 0,
+    hasPlcAddresses:
+      input.hasPlcAddressesOverride !== undefined
+        ? input.hasPlcAddressesOverride
+        : Boolean(input.plcAddressesJson) && plcAddressesCount > 0,
     plcAddressesCount,
     hasPanelMain,
     panelMainCount,
     hasPanelHmi,
     panelHmiCount,
-    hasFlowchart: Boolean(input.flowSequenceJson),
-    hasWiringPdf: Boolean(input.wiringDiagramPdfUrl),
+    hasFlowchart:
+      input.hasFlowchartOverride !== undefined
+        ? input.hasFlowchartOverride
+        : Boolean(input.flowSequenceJson),
+    hasWiringPdf:
+      input.hasWiringPdfOverride !== undefined
+        ? input.hasWiringPdfOverride
+        : Boolean(input.wiringDiagramPdfUrl),
     wiringPdfName: input.wiringDiagramPdfName ?? null,
-    hasPlcProgram: Boolean(input.plcProgramFileUrl),
+    hasPlcProgram:
+      input.hasPlcProgramOverride !== undefined
+        ? input.hasPlcProgramOverride
+        : Boolean(input.plcProgramFileUrl),
     plcProgramFileName: input.plcProgramFileName ?? null,
-    hasHmiProgram: Boolean(input.hmiProgramFileUrl),
+    hasHmiProgram:
+      input.hasHmiProgramOverride !== undefined
+        ? input.hasHmiProgramOverride
+        : Boolean(input.hmiProgramFileUrl),
     hmiProgramFileName: input.hmiProgramFileName ?? null,
   };
 }

@@ -16,7 +16,6 @@ import {
   FileSpreadsheet,
   Grid,
   Layers,
-  Lock,
   Plus,
   Search,
   Trash2,
@@ -264,6 +263,13 @@ export function ProjectDetailClient({
   const [bulkEta, setBulkEta] = useState("");
   const [busyComp, setBusyComp] = useState(false);
   const [showElectricalChecklist, setShowElectricalChecklist] = useState(false);
+  const [localComponents, setLocalComponents] = useState<ComponentDTO[]>(
+    project.components
+  );
+
+  useEffect(() => {
+    setLocalComponents(project.components);
+  }, [project.components]);
 
   // Modal Tambah Komponen Manual
   const [addCompOpen, setAddCompOpen] = useState(false);
@@ -302,10 +308,10 @@ export function ProjectDetailClient({
   });
   const [includeExportDates, setIncludeExportDates] = useState(false);
 
-  const activeComps = project.components.filter(
+  const activeComps = localComponents.filter(
     (c) => c.statusImport !== "HILANG_DI_REVISI"
   );
-  const missingRevisionComps = project.components.filter(
+  const missingRevisionComps = localComponents.filter(
     (c) => c.statusImport === "HILANG_DI_REVISI"
   );
 
@@ -352,10 +358,10 @@ export function ProjectDetailClient({
   );
 
   const distinctGroups = Array.from(
-    new Set(project.components.map((c) => c.kelompok))
+    new Set(localComponents.map((c) => c.kelompok))
   );
 
-  const filteredComponents = project.components.filter((c) => {
+  const filteredComponents = localComponents.filter((c) => {
     if (compGroupFilter !== "ALL" && c.kelompok !== compGroupFilter)
       return false;
     if (compStatusFilter !== "ALL" && c.statusPembelian !== compStatusFilter)
@@ -397,37 +403,79 @@ export function ProjectDetailClient({
     id: string,
     patch: Record<string, unknown>
   ) {
-    setBusyComp(true);
+    const prevSnapshot = localComponents;
+    setLocalComponents((prev) =>
+      prev.map((comp) => {
+        if (comp.id !== id) return comp;
+        const nextQty =
+          typeof patch.qty === "number" ? patch.qty : comp.qty;
+        const nextHarga =
+          "hargaSatuan" in patch
+            ? (patch.hargaSatuan as number | null)
+            : comp.hargaSatuan;
+        const nextTotal =
+          nextHarga !== null && nextHarga !== undefined
+            ? nextHarga * nextQty
+            : null;
+        return {
+          ...comp,
+          ...(patch as Partial<ComponentDTO>),
+          qty: nextQty,
+          hargaSatuan: nextHarga,
+          total: nextTotal,
+        };
+      })
+    );
+
     try {
-      await fetch(`/api/components/${id}`, {
+      const res = await fetch(`/api/components/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(patch),
       });
-      router.refresh();
-    } finally {
-      setBusyComp(false);
+      if (!res.ok) {
+        setLocalComponents(prevSnapshot);
+      }
+    } catch {
+      setLocalComponents(prevSnapshot);
     }
   }
 
   async function handleBulkUpdate() {
     if (selectedIds.length === 0) return;
-    setBusyComp(true);
+    const prevSnapshot = localComponents;
+    const idSet = new Set(selectedIds);
+    const idsToUpdate = [...selectedIds];
+    setLocalComponents((prev) =>
+      prev.map((c) =>
+        idSet.has(c.id)
+          ? {
+              ...c,
+              statusPembelian: bulkStatus,
+              ...(bulkEta ? { estimasiTiba: bulkEta } : {}),
+            }
+          : c
+      )
+    );
+    setSelectedIds([]);
+    const appliedEta = bulkEta;
+    setBulkEta("");
+
     try {
-      await fetch("/api/components/bulk", {
+      const res = await fetch("/api/components/bulk", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          componentIds: selectedIds,
+          componentIds: idsToUpdate,
           statusPembelian: bulkStatus,
-          ...(bulkEta ? { estimasiTiba: bulkEta } : {}),
+          ...(appliedEta ? { estimasiTiba: appliedEta } : {}),
         }),
       });
-      setSelectedIds([]);
-      setBulkEta("");
-      router.refresh();
-    } finally {
-      setBusyComp(false);
+      if (!res.ok) {
+        setLocalComponents(prevSnapshot);
+      }
+    } catch {
+      setLocalComponents(prevSnapshot);
     }
   }
 
@@ -474,8 +522,12 @@ export function ProjectDetailClient({
 
   async function handleDeleteComponent(id: string, name: string) {
     if (!window.confirm(`Hapus komponen "${name}"?`)) return;
-    await fetch(`/api/components/${id}`, { method: "DELETE" });
-    router.refresh();
+    const prevSnapshot = localComponents;
+    setLocalComponents((prev) => prev.filter((c) => c.id !== id));
+    const res = await fetch(`/api/components/${id}`, { method: "DELETE" });
+    if (!res.ok) {
+      setLocalComponents(prevSnapshot);
+    }
   }
 
   async function handleAddLane(e: React.FormEvent) {
@@ -784,7 +836,7 @@ export function ProjectDetailClient({
                 .find((w) => w.pic?.trim())?.pic?.trim() ||
               null
             }
-            components={project.components}
+            components={localComponents}
             initialLayoutJson={project.panelLayoutJson}
             onSaveSuccess={() => router.refresh()}
           />
@@ -840,7 +892,7 @@ export function ProjectDetailClient({
                 onChange={(e) => setCompImportFilter(e.target.value)}
                 className="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold cursor-pointer hover:border-slate-400 transition"
               >
-                <option value="ALL">Semua Tipe Komponen ({project.components.length})</option>
+                <option value="ALL">Semua Tipe Komponen ({localComponents.length})</option>
                 <option value="ACTIVE_ONLY">Komponen Aktif Saja ({activeComps.length})</option>
                 <option value="HILANG_DI_REVISI">
                   Hilang di Revisi ({missingRevisionComps.length})
@@ -950,7 +1002,7 @@ export function ProjectDetailClient({
             {selectedIds.length > 0 && (() => {
               const selectedMissingCount = selectedIds.filter(
                 (id) =>
-                  project.components.find((c) => c.id === id)?.statusImport ===
+                  localComponents.find((c) => c.id === id)?.statusImport ===
                   "HILANG_DI_REVISI"
               ).length;
 
@@ -965,20 +1017,29 @@ export function ProjectDetailClient({
                         type="button"
                         disabled={busyComp}
                         onClick={async () => {
-                          setBusyComp(true);
+                          const prevSnapshot = localComponents;
+                          const idSet = new Set(selectedIds);
+                          const idsToUpdate = [...selectedIds];
+                          setLocalComponents((prev) =>
+                            prev.map((c) =>
+                              idSet.has(c.id)
+                                ? { ...c, statusImport: "NORMAL" }
+                                : c
+                            )
+                          );
+                          setSelectedIds([]);
                           try {
-                            await fetch("/api/components/bulk", {
+                            const res = await fetch("/api/components/bulk", {
                               method: "POST",
                               headers: { "Content-Type": "application/json" },
                               body: JSON.stringify({
-                                componentIds: selectedIds,
+                                componentIds: idsToUpdate,
                                 statusImport: "NORMAL",
                               }),
                             });
-                            setSelectedIds([]);
-                            router.refresh();
-                          } finally {
-                            setBusyComp(false);
+                            if (!res.ok) setLocalComponents(prevSnapshot);
+                          } catch {
+                            setLocalComponents(prevSnapshot);
                           }
                         }}
                         className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer shadow-xs"
@@ -1801,7 +1862,7 @@ export function ProjectDetailClient({
           <PlcAddressTablePanel
             projectId={project.id}
             projectNama={project.nama}
-            components={project.components}
+            components={localComponents}
             initialPlcAddressesJson={project.plcAddressesJson}
           />
         </div>

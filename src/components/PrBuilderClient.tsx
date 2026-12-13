@@ -199,6 +199,7 @@ export function PrBuilderClient({
   const [catSearch, setCatSearch] = useState("");
   const [catFilter, setCatFilter] = useState("ALL");
   const [quickQtyMap, setQuickQtyMap] = useState<Record<string, number>>({});
+  const [pickerLimit, setPickerLimit] = useState(30);
 
   // Paket Komponen Standar Drawing PDF (FR-EG-EP-006)
   const [showPdfPreset, setShowPdfPreset] = useState(false);
@@ -216,6 +217,15 @@ export function PrBuilderClient({
   // State CRUD Master Katalog (Tab 2)
   const [catalogTableSearch, setCatalogTableSearch] = useState("");
   const [catalogTableCategory, setCatalogTableCategory] = useState("ALL");
+  const [masterLimit, setMasterLimit] = useState(50);
+
+  useEffect(() => {
+    setPickerLimit(30);
+  }, [catSearch, catFilter]);
+
+  useEffect(() => {
+    setMasterLimit(50);
+  }, [catalogTableSearch, catalogTableCategory]);
   const [catalogModalOpen, setCatalogModalOpen] = useState(false);
   const [editingCatalogItem, setEditingCatalogItem] =
     useState<CatalogComponentDTO | null>(null);
@@ -1691,7 +1701,8 @@ export function PrBuilderClient({
                   </button>
                 </div>
               ) : (
-                filteredCatalogPicker.map((cat) => {
+                <>
+                {filteredCatalogPicker.slice(0, pickerLimit).map((cat) => {
                   const prFields = formatCatalogItemForPr(cat);
                   const matchKey = `${prFields.partType.toLowerCase()}||${prFields.partName.toLowerCase()}||${(prFields.spesifikasi ?? "").toLowerCase()}`;
                   const alreadyQty = qtyInPrByCatalogVariant.get(matchKey) ?? 0;
@@ -1815,7 +1826,20 @@ export function PrBuilderClient({
                       </div>
                     </div>
                   );
-                })
+                })}
+                {filteredCatalogPicker.length > pickerLimit && (
+                  <div className="p-3 bg-slate-50 text-center">
+                    <button
+                      type="button"
+                      onClick={() => setPickerLimit((prev) => prev + 40)}
+                      className="px-4 py-1.5 rounded-xl bg-white border border-slate-300 hover:bg-slate-100 text-xs font-extrabold text-slate-700 cursor-pointer shadow-2xs"
+                    >
+                      Tampilkan 40 komponen lainnya (tampil {pickerLimit} dari{" "}
+                      {filteredCatalogPicker.length})
+                    </button>
+                  </div>
+                )}
+                </>
               )}
             </div>
           </div>
@@ -2525,7 +2549,7 @@ export function PrBuilderClient({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {filteredCatalogMaster.map((item, idx) => {
+                {filteredCatalogMaster.slice(0, masterLimit).map((item, idx) => {
                   const selectorInfo = detectSelectorSwitchInfo({
                     partType: item.tipeModel,
                     partName: item.nama,
@@ -2619,6 +2643,18 @@ export function PrBuilderClient({
               </tbody>
             </table>
           </div>
+          {filteredCatalogMaster.length > masterLimit && (
+            <div className="pt-3 text-center">
+              <button
+                type="button"
+                onClick={() => setMasterLimit((prev) => prev + 50)}
+                className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-extrabold text-slate-800 cursor-pointer"
+              >
+                Tampilkan 50 komponen lainnya (tampil {masterLimit} dari{" "}
+                {filteredCatalogMaster.length})
+              </button>
+            </div>
+          )}
         </div>
       )}
 

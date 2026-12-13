@@ -183,6 +183,11 @@ export interface ProjectJobdeskSourceInput {
   hmiProgramFileUrl?: string | null;
   hmiProgramFileName?: string | null;
   fileChecklistJson?: string | null;
+  hasPlcAddressesOverride?: boolean;
+  hasFlowchartOverride?: boolean;
+  hasWiringPdfOverride?: boolean;
+  hasPlcProgramOverride?: boolean;
+  hasHmiProgramOverride?: boolean;
   components: {
     statusPembelian: string;
     statusImport?: string | null;
@@ -669,6 +674,11 @@ export function extractAvailableProjectJobdesks(
       plcProgramFileName: src.plcProgramFileName,
       hmiProgramFileUrl: src.hmiProgramFileUrl,
       hmiProgramFileName: src.hmiProgramFileName,
+      hasPlcAddressesOverride: src.hasPlcAddressesOverride,
+      hasFlowchartOverride: src.hasFlowchartOverride,
+      hasWiringPdfOverride: src.hasWiringPdfOverride,
+      hasPlcProgramOverride: src.hasPlcProgramOverride,
+      hasHmiProgramOverride: src.hasHmiProgramOverride,
     });
 
     const coveredCategories = new Set<JobdeskCategory>();

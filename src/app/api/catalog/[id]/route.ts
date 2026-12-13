@@ -1,3 +1,4 @@
+import { revalidateTag } from "next/cache";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { catalogComponentSchema } from "@/lib/validation/schemas";
@@ -26,6 +27,7 @@ export async function PATCH(
       data: parsed.data,
     });
 
+    revalidateTag("pr-catalog");
     return NextResponse.json({ item: updated });
   } catch (err) {
     console.error("PATCH /api/catalog/[id] error:", err);
@@ -43,6 +45,7 @@ export async function DELETE(
   try {
     const { id } = await params;
     await prisma.catalogComponent.delete({ where: { id } });
+    revalidateTag("pr-catalog");
     return NextResponse.json({ ok: true });
   } catch (err) {
     console.error("DELETE /api/catalog/[id] error:", err);

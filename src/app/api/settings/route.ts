@@ -1,3 +1,4 @@
+import { revalidateTag } from "next/cache";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { settingSchema } from "@/lib/validation/schemas";
@@ -37,6 +38,7 @@ export async function POST(request: Request) {
       },
     });
 
+    revalidateTag("app-settings");
     return NextResponse.json({ setting: updated });
   } catch (err) {
     console.error("POST /api/settings error:", err);

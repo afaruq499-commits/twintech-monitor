@@ -14,14 +14,23 @@ export const dynamic = "force-dynamic";
 export default async function PriorityPage() {
   const todayIso = todayIsoLocal();
   const projects = await prisma.project.findMany({
-    include: {
+    select: {
+      id: true,
+      kode: true,
+      nama: true,
+      client: true,
+      status: true,
+      prioritas: true,
+      deadline: true,
+      urutanManual: true,
+      warna: true,
       components: {
         select: { statusPembelian: true, statusImport: true },
       },
       lanes: {
-        include: {
+        select: {
           workItems: {
-            include: {
+            select: {
               scheduleCells: { select: { id: true } },
             },
           },

@@ -1,11 +1,11 @@
 import { Suspense } from "react";
 import { PrImportClient } from "@/components/PrImportClient";
-import { getProjectsOverview } from "@/lib/data-queries";
+import { getProjectsBasicList } from "@/lib/data-queries";
 
 export const dynamic = "force-dynamic";
 
 export default async function PrImportPage() {
-  const projects = await getProjectsOverview();
+  const projects = await getProjectsBasicList();
   return (
     <Suspense fallback={<div className="text-sm text-slate-500">Memuat importer PR...</div>}>
       <PrImportClient

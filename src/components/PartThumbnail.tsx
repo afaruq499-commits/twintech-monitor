@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useId, useState } from "react";
+import React, { memo, useId, useState } from "react";
 import { createPortal } from "react-dom";
 import { CheckCircle2, Info, SearchCheck, ShieldAlert, X } from "lucide-react";
 import {
@@ -655,7 +655,7 @@ export interface SelectorSwitchPositionBadgeProps {
   onSelectVariant?: (variant: SelectorPositionVariant) => void;
 }
 
-export function SelectorSwitchPositionBadge({
+export const SelectorSwitchPositionBadge = memo(function SelectorSwitchPositionBadge({
   info,
   compact = false,
   onSelectVariant,
@@ -727,7 +727,7 @@ export function SelectorSwitchPositionBadge({
       )}
     </div>
   );
-}
+});
 
 export interface PartThumbnailProps extends PartVisualInput {
   size?: "xs" | "sm" | "md" | "lg";
@@ -742,7 +742,7 @@ const SIZE_CLASSES: Record<NonNullable<PartThumbnailProps["size"]>, string> = {
   lg: "w-44 h-44",
 };
 
-export function PartThumbnail({
+export const PartThumbnail = memo(function PartThumbnail({
   partType,
   partName,
   merek,
@@ -963,4 +963,4 @@ export function PartThumbnail({
         )}
     </>
   );
-}
+});

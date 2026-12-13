@@ -2,7 +2,7 @@ import { MachineLearningClient } from "@/components/MachineLearningClient";
 import { getCatalogComponents } from "@/lib/catalog-queries";
 import {
   getHistoricalMlSamples,
-  getProjectsOverview,
+  getProjectsBasicList,
 } from "@/lib/data-queries";
 
 export const dynamic = "force-dynamic";
@@ -15,7 +15,7 @@ export default async function MachineLearningPage({
   const resolvedSearch = searchParams ? await searchParams : undefined;
   const [catalog, projects, historicalSamples] = await Promise.all([
     getCatalogComponents(),
-    getProjectsOverview(),
+    getProjectsBasicList(),
     getHistoricalMlSamples(),
   ]);
 

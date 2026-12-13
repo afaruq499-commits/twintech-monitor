@@ -1,3 +1,4 @@
+import { unstable_cache } from "next/cache";
 import { prisma } from "@/lib/db";
 import {
   ARRIVED_PURCHASE_STATUSES,
@@ -37,50 +38,139 @@ export interface AppSettingsDTO extends ConflictSettings {
   logoBase64: string | null;
 }
 
-export async function getAppSettings(): Promise<AppSettingsDTO> {
-  let row = await prisma.setting.findUnique({ where: { id: "default" } });
-  if (!row) {
-    row = await prisma.setting.create({
-      data: {
-        id: "default",
-        kapasitasPerHari: 1,
-        jenisDikecualikan: JSON.stringify(["MEETING"]),
-        namaPerusahaan: "PT. Twintech Precision",
-        alamatPerusahaan:
-          "Multiguna 1, Jl. Mahoni 1 No. 9 Lippo Cikarang 17550, Indonesia",
-        telpPerusahaan: "+62 (21) 89902228",
-        faxPerusahaan: "+62 (21) 89902229",
-      },
-    });
-  }
+export interface ProjectPresenceFlags {
+  id: string;
+  hasPlcAddresses: boolean;
+  hasFlowchart: boolean;
+  hasWiringPdf: boolean;
+  hasPlcProgram: boolean;
+  hasHmiProgram: boolean;
+  hasGambar: boolean;
+  shortGambarUrl: string | null;
+}
 
-  let jenisDikecualikan: WorkType[] = ["MEETING"];
+/**
+ * Mengambil status keberadaan berkas & JSON besar proyek langsung di PostgreSQL
+ * tanpa menarik muatan teks Base64 / JSON multi-megabyte melalui jaringan.
+ */
+export async function getProjectPresenceFlagsMap(): Promise<
+  Map<string, ProjectPresenceFlags>
+> {
   try {
-    const parsed = JSON.parse(row.jenisDikecualikan);
-    if (Array.isArray(parsed)) jenisDikecualikan = parsed as WorkType[];
-  } catch {
-    jenisDikecualikan = ["MEETING"];
-  }
+    const rows = await prisma.$queryRaw<
+      Array<{
+        id: string;
+        hasPlcAddresses: boolean;
+        hasFlowchart: boolean;
+        hasWiringPdf: boolean;
+        hasPlcProgram: boolean;
+        hasHmiProgram: boolean;
+        hasGambar: boolean;
+        shortGambarUrl: string | null;
+      }>
+    >`
+      SELECT
+        id,
+        (plc_addresses_json IS NOT NULL AND length(btrim(plc_addresses_json)) > 2 AND btrim(plc_addresses_json) <> '[]') AS "hasPlcAddresses",
+        (flow_sequence_json IS NOT NULL AND length(btrim(flow_sequence_json)) > 2) AS "hasFlowchart",
+        (wiring_diagram_pdf_url IS NOT NULL AND wiring_diagram_pdf_url <> '') AS "hasWiringPdf",
+        (plc_program_file_url IS NOT NULL AND plc_program_file_url <> '') AS "hasPlcProgram",
+        (hmi_program_file_url IS NOT NULL AND hmi_program_file_url <> '') AS "hasHmiProgram",
+        (gambar_url IS NOT NULL AND gambar_url <> '') AS "hasGambar",
+        CASE
+          WHEN gambar_url IS NOT NULL AND gambar_url <> '' AND gambar_url NOT LIKE 'data:%'
+            THEN gambar_url
+          ELSE NULL
+        END AS "shortGambarUrl"
+      FROM projects
+    `;
 
-  return {
-    kapasitasPerHari: row.kapasitasPerHari,
-    jenisDikecualikan,
-    namaPerusahaan: row.namaPerusahaan,
-    alamatPerusahaan: row.alamatPerusahaan,
-    telpPerusahaan: row.telpPerusahaan,
-    faxPerusahaan: row.faxPerusahaan,
-    logoBase64: row.logoBase64,
-  };
+    const map = new Map<string, ProjectPresenceFlags>();
+    for (const r of rows) {
+      map.set(r.id, {
+        id: r.id,
+        hasPlcAddresses: Boolean(r.hasPlcAddresses),
+        hasFlowchart: Boolean(r.hasFlowchart),
+        hasWiringPdf: Boolean(r.hasWiringPdf),
+        hasPlcProgram: Boolean(r.hasPlcProgram),
+        hasHmiProgram: Boolean(r.hasHmiProgram),
+        hasGambar: Boolean(r.hasGambar),
+        shortGambarUrl: r.shortGambarUrl ?? null,
+      });
+    }
+    return map;
+  } catch {
+    return new Map<string, ProjectPresenceFlags>();
+  }
+}
+
+const getAppSettingsCached = unstable_cache(
+  async (): Promise<AppSettingsDTO> => {
+    let row = await prisma.setting.findUnique({ where: { id: "default" } });
+    if (!row) {
+      row = await prisma.setting.create({
+        data: {
+          id: "default",
+          kapasitasPerHari: 1,
+          jenisDikecualikan: JSON.stringify(["MEETING"]),
+          namaPerusahaan: "PT. Twintech Precision",
+          alamatPerusahaan:
+            "Multiguna 1, Jl. Mahoni 1 No. 9 Lippo Cikarang 17550, Indonesia",
+          telpPerusahaan: "+62 (21) 89902228",
+          faxPerusahaan: "+62 (21) 89902229",
+        },
+      });
+    }
+
+    let jenisDikecualikan: WorkType[] = ["MEETING"];
+    try {
+      const parsed = JSON.parse(row.jenisDikecualikan);
+      if (Array.isArray(parsed)) jenisDikecualikan = parsed as WorkType[];
+    } catch {
+      jenisDikecualikan = ["MEETING"];
+    }
+
+    return {
+      kapasitasPerHari: row.kapasitasPerHari,
+      jenisDikecualikan,
+      namaPerusahaan: row.namaPerusahaan,
+      alamatPerusahaan: row.alamatPerusahaan,
+      telpPerusahaan: row.telpPerusahaan,
+      faxPerusahaan: row.faxPerusahaan,
+      logoBase64: row.logoBase64,
+    };
+  },
+  ["app-settings-default"],
+  { revalidate: 300, tags: ["app-settings"] }
+);
+
+export async function getAppSettings(): Promise<AppSettingsDTO> {
+  return getAppSettingsCached();
 }
 
 export async function getAllScheduledEntries(): Promise<ScheduledWorkEntry[]> {
   const cells = await prisma.scheduleCell.findMany({
-    include: {
+    select: {
+      id: true,
+      workItemId: true,
+      tanggal: true,
+      status: true,
       workItem: {
-        include: {
+        select: {
+          judul: true,
+          jenis: true,
+          bolehParalel: true,
+          laneId: true,
           lane: {
-            include: {
-              project: true,
+            select: {
+              nama: true,
+              projectId: true,
+              project: {
+                select: {
+                  nama: true,
+                  bolehParalel: true,
+                },
+              },
             },
           },
         },
@@ -105,31 +195,96 @@ export async function getAllScheduledEntries(): Promise<ScheduledWorkEntry[]> {
   }));
 }
 
-export async function getProjectsOverview() {
+/**
+ * Daftar proyek super-ringan tanpa memuat nested lanes/cells ataupun berkas Base64.
+ * Cocok untuk halaman Buat PR, Import PR, Import Schedule, dan AI Sizing.
+ */
+export async function getProjectsBasicList() {
   const projects = await prisma.project.findMany({
-    include: {
+    select: {
+      id: true,
+      kode: true,
+      nama: true,
+      client: true,
+      pic: true,
+      komponenInti: true,
       components: {
-        select: {
-          id: true,
-          statusPembelian: true,
-          statusImport: true,
-          perluDicek: true,
-        },
+        where: { statusImport: { not: "HILANG_DI_REVISI" } },
+        select: { id: true },
       },
-      lanes: {
-        include: {
-          workItems: {
-            include: {
-              scheduleCells: {
-                select: { id: true, tanggal: true, status: true },
+      _count: {
+        select: { lanes: true },
+      },
+    },
+    orderBy: [{ updatedAt: "desc" }],
+  });
+
+  return projects.map((p) => ({
+    id: p.id,
+    kode: p.kode,
+    nama: p.nama,
+    client: p.client,
+    pic: p.pic,
+    komponenInti: p.komponenInti,
+    totalComponents: p.components.length,
+    lanesCount: p._count.lanes,
+  }));
+}
+
+export async function getProjectsOverview() {
+  const [projects, flagsMap] = await Promise.all([
+    prisma.project.findMany({
+      select: {
+        id: true,
+        kode: true,
+        nama: true,
+        client: true,
+        komponenInti: true,
+        deskripsi: true,
+        tanggalMulai: true,
+        deadline: true,
+        prioritas: true,
+        tipeProyek: true,
+        status: true,
+        prStatus: true,
+        catatan: true,
+        warna: true,
+        pic: true,
+        bolehParalel: true,
+        urutanManual: true,
+        wiringDiagramPdfName: true,
+        plcProgramFileName: true,
+        hmiProgramFileName: true,
+        fileChecklistJson: true,
+        updatedAt: true,
+        components: {
+          select: {
+            id: true,
+            statusPembelian: true,
+            statusImport: true,
+            perluDicek: true,
+          },
+        },
+        lanes: {
+          select: {
+            id: true,
+            nama: true,
+            tanggalMulai: true,
+            jumlahHari: true,
+            workItems: {
+              select: {
+                scheduleCells: {
+                  select: { id: true },
+                },
               },
             },
           },
         },
       },
-    },
-    orderBy: [{ updatedAt: "desc" }],
-  });
+      orderBy: [{ updatedAt: "desc" }],
+    }),
+    getProjectPresenceFlagsMap(),
+  ]);
 
   return projects.map((p) => {
     const activeComps = p.components.filter(
@@ -147,6 +302,7 @@ export async function getProjectsOverview() {
       0
     );
 
+    const flags = flagsMap.get(p.id);
     const checklistProgress = computeChecklistProgress(
       parseFileChecklistJson(p.fileChecklistJson),
       deriveChecklistDetection({
@@ -154,17 +310,22 @@ export async function getProjectsOverview() {
         componentsCount: totalComponents,
         lanesCount: p.lanes.length,
         scheduleCellsCount: scheduledCellsCount,
-        plcAddressesJson: p.plcAddressesJson,
-        panelLayoutJson: p.panelLayoutJson,
-        flowSequenceJson: p.flowSequenceJson,
-        wiringDiagramPdfUrl: p.wiringDiagramPdfUrl,
         wiringDiagramPdfName: p.wiringDiagramPdfName,
-        plcProgramFileUrl: p.plcProgramFileUrl,
         plcProgramFileName: p.plcProgramFileName,
-        hmiProgramFileUrl: p.hmiProgramFileUrl,
         hmiProgramFileName: p.hmiProgramFileName,
+        hasPlcAddressesOverride: flags?.hasPlcAddresses ?? false,
+        hasFlowchartOverride: flags?.hasFlowchart ?? false,
+        hasWiringPdfOverride: flags?.hasWiringPdf ?? false,
+        hasPlcProgramOverride: flags?.hasPlcProgram ?? false,
+        hasHmiProgramOverride: flags?.hasHmiProgram ?? false,
       })
     );
+
+    const lazyGambarUrl = flags?.shortGambarUrl
+      ? flags.shortGambarUrl
+      : flags?.hasGambar
+        ? `/api/projects/${p.id}/image?v=${p.updatedAt.getTime()}`
+        : null;
 
     return {
       id: p.id,
@@ -184,9 +345,9 @@ export async function getProjectsOverview() {
       pic: p.pic,
       bolehParalel: p.bolehParalel,
       urutanManual: p.urutanManual,
-      gambarUrl: p.gambarUrl,
-      flowSequenceJson: p.flowSequenceJson,
-      wiringDiagramPdfUrl: p.wiringDiagramPdfUrl,
+      gambarUrl: lazyGambarUrl,
+      flowSequenceJson: null,
+      wiringDiagramPdfUrl: null,
       wiringDiagramPdfName: p.wiringDiagramPdfName,
       totalComponents,
       arrivedComponents,
@@ -383,15 +544,40 @@ export async function getDashboardSummary() {
   const tomorrowIso = addDaysIso(todayIso, 1);
   const next7Iso = addDaysIso(todayIso, 6);
 
-  const [projects, allCells, dismissals, jobdeskRow] = await Promise.all([
+  const [projects, allCells, dismissals, jobdeskRow, flagsMap] = await Promise.all([
     prisma.project.findMany({
-      include: {
-        components: true,
+      select: {
+        id: true,
+        kode: true,
+        nama: true,
+        client: true,
+        status: true,
+        prioritas: true,
+        tipeProyek: true,
+        deadline: true,
+        urutanManual: true,
+        warna: true,
+        pic: true,
+        prStatus: true,
+        wiringDiagramPdfName: true,
+        plcProgramFileName: true,
+        hmiProgramFileName: true,
+        fileChecklistJson: true,
+        components: {
+          select: {
+            statusPembelian: true,
+            statusImport: true,
+            perluDicek: true,
+          },
+        },
         lanes: {
-          include: {
+          select: {
+            id: true,
             workItems: {
-              include: {
-                scheduleCells: true,
+              select: {
+                scheduleCells: {
+                  select: { id: true },
+                },
               },
             },
           },
@@ -399,14 +585,40 @@ export async function getDashboardSummary() {
       },
     }),
     prisma.scheduleCell.findMany({
-      include: {
-        subScope: true,
-        taskDetail: true,
+      select: {
+        id: true,
+        workItemId: true,
+        subScopeId: true,
+        taskDetailId: true,
+        tanggal: true,
+        status: true,
+        warnaCustom: true,
+        catatan: true,
+        delayDikonfirmasi: true,
+        subScope: { select: { judul: true, urutan: true } },
+        taskDetail: { select: { teks: true, urutan: true } },
         workItem: {
-          include: {
+          select: {
+            judul: true,
+            urutan: true,
+            jenis: true,
+            bolehParalel: true,
+            pic: true,
+            laneId: true,
             lane: {
-              include: {
-                project: true,
+              select: {
+                nama: true,
+                pic: true,
+                projectId: true,
+                project: {
+                  select: {
+                    nama: true,
+                    client: true,
+                    warna: true,
+                    pic: true,
+                    bolehParalel: true,
+                  },
+                },
               },
             },
           },
@@ -414,10 +626,11 @@ export async function getDashboardSummary() {
       },
       orderBy: { tanggal: "asc" },
     }),
-    prisma.alertDismissal.findMany(),
+    prisma.alertDismissal.findMany({ select: { alertKey: true } }),
     prisma.jobdeskPlan
       .findUnique({ where: { id: "default" } })
       .catch(() => null),
+    getProjectPresenceFlagsMap(),
   ]);
 
   const dismissedKeys = new Set(dismissals.map((d) => d.alertKey));
@@ -811,21 +1024,21 @@ export async function getDashboardSummary() {
       0
     );
 
+    const flags = flagsMap.get(p.id);
     const manualState = parseFileChecklistJson(p.fileChecklistJson);
     const detection = deriveChecklistDetection({
       prStatus: p.prStatus,
       componentsCount: activeComps.length,
       lanesCount: p.lanes.length,
       scheduleCellsCount: scheduledCellsCount,
-      plcAddressesJson: p.plcAddressesJson,
-      panelLayoutJson: p.panelLayoutJson,
-      flowSequenceJson: p.flowSequenceJson,
-      wiringDiagramPdfUrl: p.wiringDiagramPdfUrl,
       wiringDiagramPdfName: p.wiringDiagramPdfName,
-      plcProgramFileUrl: p.plcProgramFileUrl,
       plcProgramFileName: p.plcProgramFileName,
-      hmiProgramFileUrl: p.hmiProgramFileUrl,
       hmiProgramFileName: p.hmiProgramFileName,
+      hasPlcAddressesOverride: flags?.hasPlcAddresses ?? false,
+      hasFlowchartOverride: flags?.hasFlowchart ?? false,
+      hasWiringPdfOverride: flags?.hasWiringPdf ?? false,
+      hasPlcProgramOverride: flags?.hasPlcProgram ?? false,
+      hasHmiProgramOverride: flags?.hasHmiProgram ?? false,
     });
 
     const progress = computeChecklistProgress(manualState, detection);
@@ -891,7 +1104,11 @@ export async function getDashboardSummary() {
 
 export async function getHistoricalMlSamples() {
   const projects = await prisma.project.findMany({
-    include: {
+    select: {
+      id: true,
+      nama: true,
+      komponenInti: true,
+      deskripsi: true,
       components: {
         where: { statusImport: { not: "HILANG_DI_REVISI" } },
         select: {

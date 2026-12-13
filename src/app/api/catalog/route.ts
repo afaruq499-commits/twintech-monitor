@@ -1,3 +1,4 @@
+import { revalidateTag } from "next/cache";
 import { NextResponse } from "next/server";
 import { getCatalogComponents } from "@/lib/catalog-queries";
 import { prisma } from "@/lib/db";
@@ -54,6 +55,7 @@ export async function POST(request: Request) {
       },
     });
 
+    revalidateTag("pr-catalog");
     return NextResponse.json({ item: created }, { status: 201 });
   } catch (err) {
     console.error("POST /api/catalog error:", err);

@@ -112,6 +112,21 @@ export async function PATCH(
           ? { fileChecklistJson: finalFileChecklistJson || null }
           : {}),
       },
+      select: {
+        id: true,
+        kode: true,
+        nama: true,
+        client: true,
+        status: true,
+        prStatus: true,
+        prioritas: true,
+        tipeProyek: true,
+        warna: true,
+        pic: true,
+        deadline: true,
+        fileChecklistJson: true,
+        updatedAt: true,
+      },
     });
 
     return NextResponse.json({ project: updated });

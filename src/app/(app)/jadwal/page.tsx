@@ -20,16 +20,44 @@ export default async function ScheduleCalendarPage() {
       },
     },
     orderBy: [{ projectId: "asc" }, { urutan: "asc" }],
-    include: {
-      project: true,
+    select: {
+      id: true,
+      nama: true,
+      tanggalMulai: true,
+      jumlahHari: true,
+      projectId: true,
+      pic: true,
+      project: {
+        select: {
+          nama: true,
+          client: true,
+          warna: true,
+          bolehParalel: true,
+          pic: true,
+        },
+      },
       workItems: {
         orderBy: { urutan: "asc" },
-        include: {
+        select: {
+          id: true,
+          judul: true,
+          pic: true,
+          urutan: true,
+          jenis: true,
+          bolehParalel: true,
           scheduleCells: {
             orderBy: { tanggal: "asc" },
-            include: {
-              subScope: true,
-              taskDetail: true,
+            select: {
+              id: true,
+              subScopeId: true,
+              taskDetailId: true,
+              tanggal: true,
+              status: true,
+              warnaCustom: true,
+              catatan: true,
+              delayDikonfirmasi: true,
+              subScope: { select: { judul: true, urutan: true } },
+              taskDetail: { select: { teks: true, urutan: true } },
             },
           },
         },

@@ -24,10 +24,27 @@ export default async function LaneGridEditorPage({
       where: { id },
       include: {
         project: {
-          include: {
+          select: {
+            id: true,
+            kode: true,
+            nama: true,
+            client: true,
+            warna: true,
+            pic: true,
+            deadline: true,
+            bolehParalel: true,
+            prioritas: true,
             components: {
               where: { statusImport: { not: "HILANG_DI_REVISI" } },
               orderBy: { urutan: "asc" },
+              select: {
+                id: true,
+                kelompok: true,
+                partType: true,
+                partName: true,
+                statusPembelian: true,
+                estimasiTiba: true,
+              },
             },
             lanes: {
               orderBy: { urutan: "asc" },

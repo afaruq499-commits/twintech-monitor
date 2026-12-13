@@ -210,6 +210,17 @@ export function AppShell({
   const [fontMenuOpen, setFontMenuOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [navigatingHref, setNavigatingHref] = useState<string | null>(null);
+
+  useEffect(() => {
+    setNavigatingHref(null);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!navigatingHref) return;
+    const t = window.setTimeout(() => setNavigatingHref(null), 6000);
+    return () => window.clearTimeout(t);
+  }, [navigatingHref]);
 
   const primaryActionRef = useRef<HTMLDivElement>(null);
   const fontMenuRef = useRef<HTMLDivElement>(null);
@@ -639,22 +650,26 @@ export function AppShell({
                 {section.items.map((item) => {
                   const Icon = item.icon;
                   const active = isActive(item.href);
+                  const isPendingNav = navigatingHref === item.href && !active;
 
                   return (
                     <Link
                       key={item.href}
                       href={item.href}
+                      onClick={() => {
+                        if (!active) setNavigatingHref(item.href);
+                      }}
                       className={`group relative flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold transition-all duration-150 ${
                         sidebarCollapsed ? "justify-center px-0" : ""
                       } ${
-                        active
+                        active || isPendingNav
                           ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900 shadow-xs font-bold"
                           : "text-slate-600 dark:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-white/[0.06] hover:text-slate-900 dark:hover:text-white"
                       }`}
                     >
                       <Icon
                         className={`w-4 h-4 shrink-0 transition-transform duration-150 group-hover:scale-105 ${
-                          active
+                          active || isPendingNav
                             ? "text-white dark:text-slate-900"
                             : "text-slate-500 dark:text-slate-400 group-hover:text-slate-900 dark:group-hover:text-white"
                         }`}
@@ -663,7 +678,9 @@ export function AppShell({
                       {!sidebarCollapsed && (
                         <div className="flex-1 flex items-center justify-between min-w-0">
                           <span className="truncate">{item.label}</span>
-                          {item.badge && (
+                          {isPendingNav ? (
+                            <span className="w-2 h-2 rounded-full bg-[#F05232] animate-ping shrink-0" />
+                          ) : item.badge ? (
                             <span
                               className={`text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded-full ${
                                 active
@@ -673,7 +690,7 @@ export function AppShell({
                             >
                               {item.badge}
                             </span>
-                          )}
+                          ) : null}
                         </div>
                       )}
 
@@ -842,7 +859,12 @@ export function AppShell({
         }`}
       >
         {/* ==================== STICKY TOP BAR (Breadcrumbs + Search + Utilities) ==================== */}
-        <header className="sticky top-0 z-30 h-14 bg-white/80 dark:bg-[#12141a]/80 backdrop-blur-md border-b border-slate-200/70 dark:border-white/[0.08] px-4 sm:px-6 flex items-center justify-between gap-4 transition-colors">
+        <header className="sticky top-0 z-30 h-14 bg-white/80 dark:bg-[#12141a]/80 backdrop-blur-md border-b border-slate-200/70 dark:border-white/[0.08] px-4 sm:px-6 flex items-center justify-between gap-4 transition-colors relative">
+          {navigatingHref && (
+            <div className="absolute top-0 left-0 right-0 h-0.5 overflow-hidden bg-[#F05232]/20">
+              <div className="h-full w-1/2 bg-gradient-to-r from-[#F05232] via-amber-400 to-[#F05232] animate-pulse" />
+            </div>
+          )}
           {/* Left: Sidebar Toggle + Breadcrumbs */}
           <div className="flex items-center gap-3 min-w-0">
             {sidebarCollapsed && (
@@ -1148,9 +1170,12 @@ export function AppShell({
                         <Link
                           key={item.href}
                           href={item.href}
-                          onClick={() => setMobileMenuOpen(false)}
+                          onClick={() => {
+                            if (!active) setNavigatingHref(item.href);
+                            setMobileMenuOpen(false);
+                          }}
                           className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition ${
-                            active
+                            active || navigatingHref === item.href
                               ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900 font-bold"
                               : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/[0.06]"
                           }`}
