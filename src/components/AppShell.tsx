@@ -7,6 +7,7 @@ import type { SessionUser } from "@/lib/auth";
 import {
   Archive,
   BrainCircuit,
+  Cable,
   CalendarDays,
   CalendarPlus,
   Check,
@@ -153,6 +154,12 @@ const NAV_SECTIONS: NavSection[] = [
         label: "Flowchart",
         shortLabel: "Flowchart",
         icon: Workflow,
+      },
+      {
+        href: "/wiring",
+        label: "Diagram Wiring",
+        shortLabel: "Wiring",
+        icon: Cable,
       },
     ],
   },

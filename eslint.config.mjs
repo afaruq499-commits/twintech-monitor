@@ -18,6 +18,11 @@ const eslintConfig = [
       "out/**",
       "build/**",
       "next-env.d.ts",
+      "keuangan-app/**",
+      "ladder-quest/**",
+      "tradedesk/**",
+      "scripts/**",
+      "scratch-check-flow.js",
     ],
   },
 ];
