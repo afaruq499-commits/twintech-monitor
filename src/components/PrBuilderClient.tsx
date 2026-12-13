@@ -46,6 +46,14 @@ import {
 } from "@/lib/pr-catalog-default";
 import { buildPrSubmissionItems } from "@/lib/pr-mandatory";
 import { ELECTRICAL_CHECKLIST_CATEGORIES } from "@/lib/electrical-checklist";
+import {
+  PartThumbnail,
+  SelectorSwitchPositionBadge,
+} from "@/components/PartThumbnail";
+import {
+  applySelectorPositionToFields,
+  detectSelectorSwitchInfo,
+} from "@/lib/part-visual-classifier";
 
 interface ProjectSummaryOption {
   id: string;
@@ -1459,6 +1467,11 @@ export function PrBuilderClient({
                     const matchKey = `${p.partType.trim().toLowerCase()}||${p.partName.trim().toLowerCase()}`;
                     const alreadyQty = qtyInPrByKey.get(matchKey) ?? 0;
                     const inputQty = pdfPresetQtyMap[p.id] ?? p.defaultQty;
+                    const selectorInfo = detectSelectorSwitchInfo({
+                      partType: p.partType,
+                      partName: p.partName,
+                      spesifikasi: p.catatanPr,
+                    });
 
                     return (
                       <div
@@ -1467,25 +1480,36 @@ export function PrBuilderClient({
                           alreadyQty > 0 ? "bg-emerald-50/40" : ""
                         }`}
                       >
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span className="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[11px] font-bold">
-                              Hal. {p.page} • {p.kelompok}
-                            </span>
-                            <span className="font-extrabold text-slate-900 text-sm">
-                              {p.partType}
-                            </span>
-                            {alreadyQty > 0 && (
-                              <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-extrabold">
-                                ✓ Sudah di PR: {alreadyQty} {p.unit}
+                        <div className="min-w-0 flex-1 flex items-start gap-3">
+                          <PartThumbnail
+                            partType={p.partType}
+                            partName={p.partName}
+                            spesifikasi={p.catatanPr}
+                            size="sm"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[11px] font-bold">
+                                Hal. {p.page} • {p.kelompok}
                               </span>
-                            )}
-                          </div>
-                          <div className="text-xs sm:text-sm font-semibold text-slate-700 mt-0.5">
-                            {p.partName}
-                          </div>
-                          <div className="text-[11px] text-slate-500 mt-0.5">
-                            {p.catatanPr}
+                              <span className="font-extrabold text-slate-900 text-sm">
+                                {p.partType}
+                              </span>
+                              {selectorInfo && (
+                                <SelectorSwitchPositionBadge info={selectorInfo} compact />
+                              )}
+                              {alreadyQty > 0 && (
+                                <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-extrabold">
+                                  ✓ Sudah di PR: {alreadyQty} {p.unit}
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-xs sm:text-sm font-semibold text-slate-700 mt-0.5">
+                              {p.partName}
+                            </div>
+                            <div className="text-[11px] text-slate-500 mt-0.5">
+                              {p.catatanPr}
+                            </div>
                           </div>
                         </div>
 
@@ -1672,6 +1696,13 @@ export function PrBuilderClient({
                   const matchKey = `${prFields.partType.toLowerCase()}||${prFields.partName.toLowerCase()}||${(prFields.spesifikasi ?? "").toLowerCase()}`;
                   const alreadyQty = qtyInPrByCatalogVariant.get(matchKey) ?? 0;
                   const inputQty = quickQtyMap[cat.id] ?? 1;
+                  const selectorInfo = detectSelectorSwitchInfo({
+                    partType: prFields.partType,
+                    partName: prFields.partName,
+                    merek: prFields.merek,
+                    spesifikasi: cat.spesifikasi,
+                    kategori: cat.kategori,
+                  });
 
                   return (
                     <div
@@ -1680,59 +1711,72 @@ export function PrBuilderClient({
                         alreadyQty > 0 ? "bg-emerald-50/40" : ""
                       }`}
                     >
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-600 text-xs font-bold">
-                            <HighlightedText
-                              text={cat.kategori}
-                              tokens={pickerSearchTokens}
-                            />
-                          </span>
-                          <span className="font-extrabold text-slate-900 text-sm sm:text-base">
-                            <HighlightedText
-                              text={prFields.partType}
-                              tokens={pickerSearchTokens}
-                            />
-                          </span>
-                          {prFields.merek && (
-                            <span className="px-2 py-0.5 rounded bg-blue-50 text-blue-700 text-xs font-bold">
+                      <div className="min-w-0 flex-1 flex items-start gap-3">
+                        <PartThumbnail
+                          partType={prFields.partType}
+                          partName={prFields.partName}
+                          merek={prFields.merek}
+                          spesifikasi={cat.spesifikasi}
+                          kategori={cat.kategori}
+                          size="md"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-600 text-xs font-bold">
                               <HighlightedText
-                                text={prFields.merek}
+                                text={cat.kategori}
                                 tokens={pickerSearchTokens}
                               />
                             </span>
-                          )}
-                          {alreadyQty > 0 && (
-                            <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-extrabold">
-                              ✓ Sudah di PR: {alreadyQty} {prFields.unit}
-                            </span>
-                          )}
-                        </div>
-                        <div className="text-xs sm:text-sm font-semibold text-slate-700 mt-0.5">
-                          <HighlightedText
-                            text={cat.nama}
-                            tokens={pickerSearchTokens}
-                          />
-                          {cat.spesifikasi ? (
-                            <span className="text-slate-500 font-normal">
-                              {" "}
-                              —{" "}
+                            <span className="font-extrabold text-slate-900 text-sm sm:text-base">
                               <HighlightedText
-                                text={cat.spesifikasi}
+                                text={prFields.partType}
                                 tokens={pickerSearchTokens}
                               />
                             </span>
-                          ) : null}
-                        </div>
-                        {cat.fungsi && (
-                          <div className="text-xs text-slate-500 mt-0.5">
-                            Fungsi:{" "}
-                            <HighlightedText
-                              text={cat.fungsi}
-                              tokens={pickerSearchTokens}
-                            />
+                            {prFields.merek && (
+                              <span className="px-2 py-0.5 rounded bg-blue-50 text-blue-700 text-xs font-bold">
+                                <HighlightedText
+                                  text={prFields.merek}
+                                  tokens={pickerSearchTokens}
+                                />
+                              </span>
+                            )}
+                            {selectorInfo && (
+                              <SelectorSwitchPositionBadge info={selectorInfo} />
+                            )}
+                            {alreadyQty > 0 && (
+                              <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-extrabold">
+                                ✓ Sudah di PR: {alreadyQty} {prFields.unit}
+                              </span>
+                            )}
                           </div>
-                        )}
+                          <div className="text-xs sm:text-sm font-semibold text-slate-700 mt-0.5">
+                            <HighlightedText
+                              text={cat.nama}
+                              tokens={pickerSearchTokens}
+                            />
+                            {cat.spesifikasi ? (
+                              <span className="text-slate-500 font-normal">
+                                {" "}
+                                —{" "}
+                                <HighlightedText
+                                  text={cat.spesifikasi}
+                                  tokens={pickerSearchTokens}
+                                />
+                              </span>
+                            ) : null}
+                          </div>
+                          {cat.fungsi && (
+                            <div className="text-xs text-slate-500 mt-0.5">
+                              Fungsi:{" "}
+                              <HighlightedText
+                                text={cat.fungsi}
+                                tokens={pickerSearchTokens}
+                              />
+                            </div>
+                          )}
+                        </div>
                       </div>
 
                       <div className="flex items-center gap-2 shrink-0">
@@ -2023,10 +2067,11 @@ export function PrBuilderClient({
                           <thead className="bg-slate-50 text-slate-700 border-b border-slate-200">
                             <tr>
                               <th className="p-2.5 text-center w-14">NO.</th>
-                              <th className="p-2.5 text-left min-w-[240px]">
+                              <th className="p-2.5 text-center w-16">GAMBAR</th>
+                              <th className="p-2.5 text-left min-w-[230px]">
                                 PART CODE (Tipe / Model)
                               </th>
-                              <th className="p-2.5 text-left min-w-[200px]">
+                              <th className="p-2.5 text-left min-w-[220px]">
                                 PART NAME (Jenis Komponen)
                               </th>
                               <th className="p-2.5 text-left w-32">
@@ -2070,6 +2115,13 @@ export function PrBuilderClient({
                                 );
                               });
 
+                              const selectorInfo = detectSelectorSwitchInfo({
+                                partType: row.partType,
+                                partName: row.partName,
+                                merek: row.supplier,
+                                spesifikasi: row.catatanPr,
+                              });
+
                               return (
                                 <tr
                                   key={row.tempId}
@@ -2085,6 +2137,17 @@ export function PrBuilderClient({
                                         })
                                       }
                                       className="w-12 px-2 py-1.5 rounded-lg border border-slate-300 text-center font-mono"
+                                    />
+                                  </td>
+
+                                  {/* GAMBAR VISUAL PART */}
+                                  <td className="p-2 text-center">
+                                    <PartThumbnail
+                                      partType={row.partType}
+                                      partName={row.partName}
+                                      merek={row.supplier}
+                                      spesifikasi={row.catatanPr}
+                                      size="md"
                                     />
                                   </td>
 
@@ -2133,8 +2196,8 @@ export function PrBuilderClient({
                                     )}
                                   </td>
 
-                                  {/* PARTS NAME + Floating Autocomplete Portal */}
-                                  <td className="p-2">
+                                  {/* PARTS NAME + Floating Autocomplete Portal + Badge Posisi Selector */}
+                                  <td className="p-2 space-y-1.5">
                                     <CatalogAutocompleteInput
                                       value={row.partName}
                                       preferField="partName"
@@ -2153,6 +2216,22 @@ export function PrBuilderClient({
                                       placeholder="Ketik nama / jenis (mis. PLC, MCB, Push Button...)"
                                       className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600"
                                     />
+                                    {selectorInfo && (
+                                      <SelectorSwitchPositionBadge
+                                        info={selectorInfo}
+                                        onSelectVariant={(variant) => {
+                                          const updated = applySelectorPositionToFields(
+                                            {
+                                              partType: row.partType,
+                                              partName: row.partName,
+                                              catatanPr: row.catatanPr,
+                                            },
+                                            variant
+                                          );
+                                          updateRow(row.tempId, updated);
+                                        }}
+                                      />
+                                    )}
                                   </td>
 
                                   {/* SUPPLIER / DESKRIPSI (MEREK) */}
@@ -2435,6 +2514,7 @@ export function PrBuilderClient({
               <thead className="bg-slate-900 text-white">
                 <tr>
                   <th className="p-3 text-center w-12">No</th>
+                  <th className="p-3 text-center w-16">Gambar</th>
                   <th className="p-3 text-left">Kategori</th>
                   <th className="p-3 text-left">Nama / Jenis Komponen</th>
                   <th className="p-3 text-left">Merek</th>
@@ -2445,18 +2525,42 @@ export function PrBuilderClient({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {filteredCatalogMaster.map((item, idx) => (
+                {filteredCatalogMaster.map((item, idx) => {
+                  const selectorInfo = detectSelectorSwitchInfo({
+                    partType: item.tipeModel,
+                    partName: item.nama,
+                    merek: item.merek,
+                    spesifikasi: item.spesifikasi,
+                    kategori: item.kategori,
+                  });
+
+                  return (
                   <tr key={item.id} className="hover:bg-slate-50">
                     <td className="p-3 text-center font-mono text-slate-500">
                       {item.noUrut || idx + 1}
+                    </td>
+                    <td className="p-3 text-center">
+                      <PartThumbnail
+                        partType={item.tipeModel}
+                        partName={item.nama}
+                        merek={item.merek}
+                        spesifikasi={item.spesifikasi}
+                        kategori={item.kategori}
+                        size="sm"
+                      />
                     </td>
                     <td className="p-3">
                       <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-xs font-bold">
                         {item.kategori}
                       </span>
                     </td>
-                    <td className="p-3 font-bold text-slate-900">
-                      {item.nama}
+                    <td className="p-3 font-bold text-slate-900 space-y-1">
+                      <div>{item.nama}</div>
+                      {selectorInfo && (
+                        <div>
+                          <SelectorSwitchPositionBadge info={selectorInfo} compact />
+                        </div>
+                      )}
                     </td>
                     <td className="p-3 font-semibold text-slate-800">
                       {item.merek}
@@ -2510,7 +2614,8 @@ export function PrBuilderClient({
                       </div>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -2521,15 +2626,52 @@ export function PrBuilderClient({
       {catalogModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
           <div className="w-full max-w-lg rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden">
-            <div className="px-5 py-4 bg-slate-900 text-white font-extrabold">
-              {editingCatalogItem
-                ? "Edit Komponen Katalog"
-                : "Tambah Komponen Baru ke Katalog"}
+            <div className="px-5 py-4 bg-slate-900 text-white font-extrabold flex items-center justify-between">
+              <span>
+                {editingCatalogItem
+                  ? "Edit Komponen Katalog"
+                  : "Tambah Komponen Baru ke Katalog"}
+              </span>
+              <span className="text-[11px] text-blue-300 font-semibold">
+                Preview Visual Otomatis
+              </span>
             </div>
             <form
               onSubmit={handleSaveCatalogModal}
               className="p-5 space-y-3 text-sm"
             >
+              <div className="flex items-center gap-3 p-3 rounded-xl bg-slate-50 border border-slate-200">
+                <PartThumbnail
+                  partType={catalogForm.tipeModel}
+                  partName={catalogForm.nama}
+                  merek={catalogForm.merek}
+                  spesifikasi={catalogForm.spesifikasi}
+                  kategori={catalogForm.kategori}
+                  size="md"
+                />
+                <div className="min-w-0 flex-1 text-xs">
+                  <div className="font-extrabold text-slate-900 truncate">
+                    {catalogForm.tipeModel || "Tipe / Model Komponen"}
+                  </div>
+                  <div className="text-slate-600 truncate">
+                    {catalogForm.nama || "Nama / Jenis Komponen"}
+                  </div>
+                  {(() => {
+                    const sel = detectSelectorSwitchInfo({
+                      partType: catalogForm.tipeModel,
+                      partName: catalogForm.nama,
+                      merek: catalogForm.merek,
+                      spesifikasi: catalogForm.spesifikasi,
+                      kategori: catalogForm.kategori,
+                    });
+                    return sel ? (
+                      <div className="mt-1">
+                        <SelectorSwitchPositionBadge info={sel} compact />
+                      </div>
+                    ) : null;
+                  })()}
+                </div>
+              </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold mb-1">

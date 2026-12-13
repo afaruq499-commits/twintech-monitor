@@ -10,6 +10,11 @@ import {
 } from "@/lib/catalog-search";
 import { formatRupiah } from "@/lib/date-utils";
 import { formatCatalogItemForPr } from "@/lib/pr-catalog-default";
+import {
+  PartThumbnail,
+  SelectorSwitchPositionBadge,
+} from "@/components/PartThumbnail";
+import { detectSelectorSwitchInfo } from "@/lib/part-visual-classifier";
 
 interface FloatingCoords {
   top?: number;
@@ -340,6 +345,13 @@ export function CatalogAutocompleteInput({
                 {matches.map((sug, idx) => {
                   const prFields = formatCatalogItemForPr(sug);
                   const isActive = idx === safeHighlightedIndex;
+                  const selectorInfo = detectSelectorSwitchInfo({
+                    partType: prFields.partType,
+                    partName: prFields.partName,
+                    merek: prFields.merek,
+                    spesifikasi: sug.spesifikasi,
+                    kategori: sug.kategori,
+                  });
 
                   return (
                     <button
@@ -351,69 +363,85 @@ export function CatalogAutocompleteInput({
                         e.preventDefault();
                         handleSelect(sug);
                       }}
-                      className={`w-full text-left px-3.5 py-2.5 transition cursor-pointer block ${
+                      className={`w-full text-left px-3.5 py-2.5 transition cursor-pointer flex items-start gap-3 ${
                         isActive
                           ? "bg-blue-50/95 ring-1 ring-inset ring-blue-200"
                           : "bg-white hover:bg-slate-50"
                       }`}
                     >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="font-extrabold text-slate-900 text-xs sm:text-sm leading-snug">
-                          {preferField === "partName" ? (
-                            <HighlightedText
-                              text={prFields.partName}
-                              tokens={tokens}
-                            />
-                          ) : (
-                            <HighlightedText
-                              text={prFields.partType}
-                              tokens={tokens}
-                            />
-                          )}
-                        </div>
-                        <span className="shrink-0 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 font-extrabold text-[11px]">
-                          {formatRupiah(sug.estimasiHarga)} / {prFields.unit}
-                        </span>
-                      </div>
+                      <PartThumbnail
+                        partType={prFields.partType}
+                        partName={prFields.partName}
+                        merek={prFields.merek}
+                        spesifikasi={sug.spesifikasi}
+                        kategori={sug.kategori}
+                        size="sm"
+                        interactive={false}
+                        className="mt-0.5"
+                      />
 
-                      <div className="mt-0.5 flex items-center gap-1.5 flex-wrap text-xs text-slate-700">
-                        <span className="font-semibold">
-                          {preferField === "partName" ? (
-                            <HighlightedText
-                              text={prFields.partType}
-                              tokens={tokens}
-                            />
-                          ) : (
-                            <HighlightedText
-                              text={prFields.partName}
-                              tokens={tokens}
-                            />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="font-extrabold text-slate-900 text-xs sm:text-sm leading-snug">
+                            {preferField === "partName" ? (
+                              <HighlightedText
+                                text={prFields.partName}
+                                tokens={tokens}
+                              />
+                            ) : (
+                              <HighlightedText
+                                text={prFields.partType}
+                                tokens={tokens}
+                              />
+                            )}
+                          </div>
+                          <span className="shrink-0 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 font-extrabold text-[11px]">
+                            {formatRupiah(sug.estimasiHarga)} / {prFields.unit}
+                          </span>
+                        </div>
+
+                        <div className="mt-0.5 flex items-center gap-1.5 flex-wrap text-xs text-slate-700">
+                          <span className="font-semibold">
+                            {preferField === "partName" ? (
+                              <HighlightedText
+                                text={prFields.partType}
+                                tokens={tokens}
+                              />
+                            ) : (
+                              <HighlightedText
+                                text={prFields.partName}
+                                tokens={tokens}
+                              />
+                            )}
+                          </span>
+                          {prFields.merek && (
+                            <span className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 text-[10px] font-bold">
+                              <HighlightedText
+                                text={prFields.merek}
+                                tokens={tokens}
+                              />
+                            </span>
                           )}
-                        </span>
-                        {prFields.merek && (
-                          <span className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 text-[10px] font-bold">
+                          <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-bold">
                             <HighlightedText
-                              text={prFields.merek}
+                              text={sug.kategori}
                               tokens={tokens}
                             />
                           </span>
-                        )}
-                        <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-bold">
-                          <HighlightedText
-                            text={sug.kategori}
-                            tokens={tokens}
-                          />
-                        </span>
-                      </div>
-
-                      {sug.spesifikasi && (
-                        <div className="mt-0.5 text-[11px] text-slate-500 truncate">
-                          <HighlightedText
-                            text={sug.spesifikasi}
-                            tokens={tokens}
-                          />
+                          {selectorInfo && (
+                            <SelectorSwitchPositionBadge info={selectorInfo} compact />
+                          )}
                         </div>
-                      )}
+
+                        {sug.spesifikasi && (
+                          <div className="mt-0.5 text-[11px] text-slate-500 truncate">
+                            <HighlightedText
+                              text={sug.spesifikasi}
+                              tokens={tokens}
+                            />
+                          </div>
+                        )}
+                      </div>
                     </button>
                   );
                 })}

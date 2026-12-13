@@ -36,7 +36,12 @@ import {
   FileCode2,
   Printer,
   Magnet,
+  Hand,
+  MousePointer2,
+  Rotate3d,
 } from "lucide-react";
+import { detectSelectorSwitchInfo } from "@/lib/part-visual-classifier";
+import { PanelRealistic3DViewport } from "./panel-layout/PanelRealistic3DViewport";
 import {
   calculateSmartMagneticSnap,
   centerItemOnPlate,
@@ -741,6 +746,7 @@ export function ProjectControlPanelLayoutEditor({
 }: ProjectControlPanelLayoutEditorProps) {
   // Mode Panel Aktif: Panel Utama (600x800), Panel Luar Box 2D, Pintu OP/HMI (430x440), atau Mounting OP (350x300)
   const [activePanelMode, setActivePanelMode] = useState<PanelViewMode>("MAIN");
+  const [viewDimension, setViewDimension] = useState<"2D" | "3D">("2D");
   const [cadDrawingModalOpen, setCadDrawingModalOpen] = useState(false);
 
   // State Terpisah untuk Layout
@@ -865,6 +871,14 @@ export function ProjectControlPanelLayoutEditor({
   const [showHmiSideView, setShowHmiSideView] = useState<boolean>(true);
   const [customPbGap, setCustomPbGap] = useState<number>(23);
   const [activeGuides, setActiveGuides] = useState<MagneticGuide[]>([]);
+  const [canvasTool2D, setCanvasTool2D] = useState<"SELECT" | "PAN">("SELECT");
+  const [spacePressed, setSpacePressed] = useState<boolean>(false);
+  const [panning2D, setPanning2D] = useState<{
+    startX: number;
+    startY: number;
+    scrollLeft: number;
+    scrollTop: number;
+  } | null>(null);
 
   const toggleCategory = (catKey: string) => {
     setExpandedCategories((prev) => ({
@@ -1612,7 +1626,7 @@ export function ProjectControlPanelLayoutEditor({
   };
 
   // Unduh Gambar 2D Layout (SVG ke PNG)
-  const handleExportPng = () => {
+  const runExportPngInternal = () => {
     if (activePanelMode === "OUTER") {
       const outerSvg = document.querySelector("#outer-panel-2d-canvas") as SVGSVGElement | null;
       if (outerSvg) {
@@ -1691,6 +1705,17 @@ export function ProjectControlPanelLayoutEditor({
     }
   };
 
+  const handleExportPng = () => {
+    if (viewDimension === "3D") {
+      setViewDimension("2D");
+      setTimeout(() => {
+        runExportPngInternal();
+      }, 100);
+      return;
+    }
+    runExportPngInternal();
+  };
+
   // Export File DXF CAD 2D (AutoCAD R12/2000)
   const handleExportDxf = () => {
     try {
@@ -1753,8 +1778,24 @@ export function ProjectControlPanelLayoutEditor({
     }
   };
 
-  // Mouse Handlers untuk Drag, Multi-Select (Ctrl + Klik Kiri), & Resize
+  // Mouse Handlers untuk Drag, Panning 2D, Multi-Select (Ctrl + Klik Kiri), & Resize
+  const handleStartPan2D = (e: React.MouseEvent) => {
+    const container = containerRef.current;
+    if (!container) return;
+    e.preventDefault();
+    setPanning2D({
+      startX: e.clientX,
+      startY: e.clientY,
+      scrollLeft: container.scrollLeft,
+      scrollTop: container.scrollTop,
+    });
+  };
+
   const handleMouseDownItem = (e: React.MouseEvent, it: PanelLayoutItem) => {
+    if (e.button === 1 || (e.button === 0 && (canvasTool2D === "PAN" || spacePressed))) {
+      handleStartPan2D(e);
+      return;
+    }
     if (e.button !== 0) return;
     e.stopPropagation();
 
@@ -1821,6 +1862,16 @@ export function ProjectControlPanelLayoutEditor({
 
   const handleMouseMove = useCallback(
     (e: React.MouseEvent) => {
+      // 0. Sedang Menggeser Kanvas 2D (Pan)
+      if (panning2D) {
+        const container = containerRef.current;
+        if (container) {
+          container.scrollLeft = panning2D.scrollLeft - (e.clientX - panning2D.startX);
+          container.scrollTop = panning2D.scrollTop - (e.clientY - panning2D.startY);
+        }
+        return;
+      }
+
       // 1. Sedang Drag Item (1 item atau multi-item sekaligus)
       if (draggingItem) {
         const svg = canvasRef.current;
@@ -1954,10 +2005,11 @@ export function ProjectControlPanelLayoutEditor({
         }
       }
     },
-    [draggingItem, resizing, zoom, layoutData.items, layoutData.enclosure, setLayoutData, smartSnapEnabled]
+    [panning2D, draggingItem, resizing, zoom, layoutData.items, layoutData.enclosure, setLayoutData, smartSnapEnabled]
   );
 
   const handleMouseUp = () => {
+    setPanning2D(null);
     setActiveGuides([]);
     if (draggingItem?.narrowOnMouseUpId && !dragMovedRef.current) {
       setSelectedItemIds([draggingItem.narrowOnMouseUpId]);
@@ -1967,14 +2019,23 @@ export function ProjectControlPanelLayoutEditor({
     setResizing(null);
   };
 
-  // Shortcut keyboard: Delete (hapus), Esc (batal pilih), Panah (geser item terpilih)
+  // Shortcut Space (Pan 2D) & Delete/Esc/Panah
   useEffect(() => {
+    const isEditingText = () => {
+      const tag = document.activeElement?.tagName;
+      return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
+    };
+
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (selectedItemIds.length === 0) return;
-      const activeTag = document.activeElement?.tagName;
-      if (activeTag === "INPUT" || activeTag === "TEXTAREA" || activeTag === "SELECT") {
+      if (isEditingText()) return;
+
+      if (e.code === "Space") {
+        e.preventDefault();
+        setSpacePressed(true);
         return;
       }
+
+      if (selectedItemIds.length === 0) return;
 
       if (e.key === "Delete" || e.key === "Backspace") {
         e.preventDefault();
@@ -1995,8 +2056,19 @@ export function ProjectControlPanelLayoutEditor({
         handleNudgeSelected(dx, dy);
       }
     };
+
+    const handleKeyUp = (e: KeyboardEvent) => {
+      if (e.code === "Space") {
+        setSpacePressed(false);
+      }
+    };
+
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    window.addEventListener("keyup", handleKeyUp);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("keyup", handleKeyUp);
+    };
   }, [selectedItemIds, handleDeleteSelected, clearSelection, handleNudgeSelected]);
 
   const selectedItemSet = useMemo(() => new Set(selectedItemIds), [selectedItemIds]);
@@ -2169,7 +2241,40 @@ export function ProjectControlPanelLayoutEditor({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {/* Zoom Controls */}
+          {/* Segmented Switch: 2D CAD Presisi vs 3D Realistis Interaktif */}
+          <div className="flex items-center bg-slate-900 rounded-xl p-1 shadow-xs gap-1 border border-slate-700">
+            <button
+              type="button"
+              onClick={() => setViewDimension("2D")}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-extrabold transition cursor-pointer ${
+                viewDimension === "2D"
+                  ? "bg-white text-slate-900 shadow-xs"
+                  : "text-slate-300 hover:text-white"
+              }`}
+              title="Tampilan 2D Presisi CAD 1:1"
+            >
+              <Layers className="w-3.5 h-3.5 text-blue-600" />
+              <span>2D CAD</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewDimension("3D")}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-extrabold transition cursor-pointer ${
+                viewDimension === "3D"
+                  ? "bg-gradient-to-r from-sky-500 to-indigo-500 text-white shadow-sm"
+                  : "text-slate-300 hover:text-white"
+              }`}
+              title="Desain 3D Realistis Interaktif (Bisa Diputar 360°, Digeser, & Dibuka Pintunya)"
+            >
+              <Rotate3d className="w-3.5 h-3.5" />
+              <span>3D Realistis</span>
+              <span className="px-1 py-0 rounded bg-slate-950/40 text-[9px] font-black text-amber-300">
+                360°
+              </span>
+            </button>
+          </div>
+
+          {/* Zoom Controls (2D Mode) */}
           <div className="flex items-center bg-white rounded-xl border border-slate-300 p-1 shadow-xs gap-1">
             <button
               type="button"
@@ -2284,26 +2389,51 @@ export function ProjectControlPanelLayoutEditor({
         </div>
       </div>
 
-      {/* TAMPILAN PANEL LUAR (BOX 2D ENCLOSURE) vs PANEL DALAM / OP / HMI */}
+      {/* TAMPILAN PANEL LUAR (BOX 2D/3D ENCLOSURE) vs PANEL DALAM / OP / HMI */}
       {activePanelMode === "OUTER" ? (
-        <div className="p-3">
-          <ProjectOuterPanel2DViewer
-            outerPanel={outerPanelData}
-            onChange={(next) => {
-              hasLocalDirtyRef.current = true;
-              setIsAutoGenerated(false);
-              setOuterPanelData(next);
-            }}
-            components={components}
-            mainWidthMm={mainLayoutData.enclosure.widthMm}
-            mainHeightMm={mainLayoutData.enclosure.heightMm}
-            projectKode={projectKode}
-            projectNama={projectNama}
-            projectClient={projectClient}
-            projectPic={projectPic}
-            onRequestPdf={() => setCadDrawingModalOpen(true)}
-          />
-        </div>
+        viewDimension === "3D" ? (
+          <div className="h-[720px] max-h-[85vh] flex overflow-hidden border-t border-slate-200">
+            <PanelRealistic3DViewport
+              activePanelMode={activePanelMode}
+              mainLayout={mainLayoutData}
+              hmiLayout={hmiLayoutData}
+              opMountingLayout={opMountingLayoutData}
+              outerPanel={outerPanelData}
+              selectedItemIds={selectedItemIds}
+              smartSnapEnabled={smartSnapEnabled}
+              showLeftSidebar={true}
+              eligiblePRCount={eligiblePRCount}
+              onShowLeftSidebar={() => setShowLeftSidebar(true)}
+              onSelectIds={setSelectedItemIds}
+              onUpdateActiveItems={(updater) =>
+                setMainLayoutData((prev) => {
+                  hasLocalDirtyRef.current = true;
+                  setIsAutoGenerated(false);
+                  return { ...prev, items: updater(prev.items) };
+                })
+              }
+            />
+          </div>
+        ) : (
+          <div className="p-3">
+            <ProjectOuterPanel2DViewer
+              outerPanel={outerPanelData}
+              onChange={(next) => {
+                hasLocalDirtyRef.current = true;
+                setIsAutoGenerated(false);
+                setOuterPanelData(next);
+              }}
+              components={components}
+              mainWidthMm={mainLayoutData.enclosure.widthMm}
+              mainHeightMm={mainLayoutData.enclosure.heightMm}
+              projectKode={projectKode}
+              projectNama={projectNama}
+              projectClient={projectClient}
+              projectPic={projectPic}
+              onRequestPdf={() => setCadDrawingModalOpen(true)}
+            />
+          </div>
+        )
       ) : (
         <>
           {/* 2. Sub-Toolbar: Dimensi Plat & Status Keterisian */}
@@ -3042,18 +3172,31 @@ export function ProjectControlPanelLayoutEditor({
         </div>
         )}
 
-        {/* Area Canvas Utama (Tinggi Tetap + Interactive SVG) */}
-        <div
-          ref={containerRef}
-          className="flex-1 bg-slate-900 p-8 overflow-auto flex relative select-none h-full min-w-0"
-          onClick={(e) => {
-            if (e.target === containerRef.current && !e.ctrlKey && !e.metaKey) {
-              clearSelection();
+        {/* Area Canvas Utama (Switch antara 3D Realistis Interaktif vs 2D CAD Presisi) */}
+        {viewDimension === "3D" ? (
+          <PanelRealistic3DViewport
+            activePanelMode={activePanelMode}
+            mainLayout={mainLayoutData}
+            hmiLayout={hmiLayoutData}
+            opMountingLayout={opMountingLayoutData}
+            outerPanel={outerPanelData}
+            selectedItemIds={selectedItemIds}
+            smartSnapEnabled={smartSnapEnabled}
+            showLeftSidebar={showLeftSidebar}
+            eligiblePRCount={eligiblePRCount}
+            onShowLeftSidebar={() => setShowLeftSidebar(true)}
+            onSelectIds={setSelectedItemIds}
+            onUpdateActiveItems={(updater) =>
+              setLayoutData((prev) => ({
+                ...prev,
+                items: updater(prev.items),
+              }))
             }
-          }}
-        >
+          />
+        ) : (
+        <div className="flex-1 relative h-full min-w-0 bg-slate-900">
           {/* Petunjuk Penggunaan Cepat & Kontrol HMI Side View */}
-          <div className="absolute top-3 left-3 z-10 flex flex-wrap items-center gap-2">
+          <div className="absolute top-3 left-3 z-20 flex flex-wrap items-center gap-2 pointer-events-auto">
             {!showLeftSidebar && (
               <button
                 type="button"
@@ -3065,10 +3208,41 @@ export function ProjectControlPanelLayoutEditor({
                 <span>Daftar Part ({eligiblePRCount})</span>
               </button>
             )}
-            <div className="bg-slate-800/90 text-slate-300 text-[11px] px-3 py-1.5 rounded-xl border border-slate-700 flex items-center gap-2 backdrop-blur-xs shadow-md">
+
+            {/* Switch Tool 2D: Pilih Part vs Geser Kanvas */}
+            <div className="bg-slate-800/95 border border-slate-700 p-1 rounded-xl flex items-center gap-1 shadow-md backdrop-blur-xs">
+              <button
+                type="button"
+                onClick={() => setCanvasTool2D("SELECT")}
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                  canvasTool2D === "SELECT"
+                    ? "bg-blue-600 text-white shadow-xs"
+                    : "text-slate-300 hover:text-white"
+                }`}
+                title="Mode Pilih & Geser Komponen"
+              >
+                <MousePointer2 className="w-3.5 h-3.5" />
+                <span>Pilih Part</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setCanvasTool2D("PAN")}
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                  canvasTool2D === "PAN"
+                    ? "bg-emerald-600 text-white shadow-xs"
+                    : "text-slate-300 hover:text-white"
+                }`}
+                title="Mode Geser Kanvas (atau tahan Spasi / Klik Tengah)"
+              >
+                <Hand className="w-3.5 h-3.5" />
+                <span>Geser Kanvas</span>
+              </button>
+            </div>
+
+            <div className="bg-slate-800/90 text-slate-300 text-[11px] px-3 py-1.5 rounded-xl border border-slate-700 hidden md:flex items-center gap-2 backdrop-blur-xs shadow-md">
               <Info className="w-3.5 h-3.5 text-blue-400" />
               <span>
-                Klik part untuk ubah posisi/hapus • <strong>Ctrl + Klik Kiri</strong> untuk pilih beberapa item • <strong>Ctrl + Scroll Mouse</strong> untuk zoom
+                Tahan <strong>Spasi + Drag</strong> untuk geser kanvas • <strong>Ctrl + Klik</strong> multi-pilih • <strong>Ctrl + Scroll</strong> zoom
               </span>
             </div>
 
@@ -3138,6 +3312,27 @@ export function ProjectControlPanelLayoutEditor({
               </>
             )}
           </div>
+
+        <div
+          ref={containerRef}
+          className={`w-full h-full pt-14 p-8 overflow-auto flex select-none ${
+            panning2D
+              ? "cursor-grabbing"
+              : canvasTool2D === "PAN" || spacePressed
+                ? "cursor-grab"
+                : ""
+          }`}
+          onMouseDown={(e) => {
+            if (e.button === 1 || (e.button === 0 && (canvasTool2D === "PAN" || spacePressed))) {
+              handleStartPan2D(e);
+            }
+          }}
+          onClick={(e) => {
+            if (e.target === containerRef.current && !e.ctrlKey && !e.metaKey) {
+              clearSelection();
+            }
+          }}
+        >
 
           {/* SVG Canvas Gambar 2D Panel */}
           {(() => {
@@ -3229,6 +3424,54 @@ export function ProjectControlPanelLayoutEditor({
                     opacity="0.8"
                   />
                 </pattern>
+
+                {/* Gradasi Realistis Material Panel & Komponen Industri */}
+                <linearGradient id="plate-steel-grad" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stopColor="#f8fafc" />
+                  <stop offset="50%" stopColor="#eef2f6" />
+                  <stop offset="100%" stopColor="#e2e8f0" />
+                </linearGradient>
+                <linearGradient id="hmi-door-grad" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stopColor="#263349" />
+                  <stop offset="55%" stopColor="#1e293b" />
+                  <stop offset="100%" stopColor="#0f172a" />
+                </linearGradient>
+                <linearGradient id="din-rail-grad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#f1f5f9" />
+                  <stop offset="18%" stopColor="#cbd5e1" />
+                  <stop offset="82%" stopColor="#94a3b8" />
+                  <stop offset="100%" stopColor="#64748b" />
+                </linearGradient>
+                <linearGradient id="duct-pvc-grad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#64748b" />
+                  <stop offset="50%" stopColor="#475569" />
+                  <stop offset="100%" stopColor="#334155" />
+                </linearGradient>
+                <linearGradient id="chrome-bezel-grad" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stopColor="#f8fafc" />
+                  <stop offset="40%" stopColor="#cbd5e1" />
+                  <stop offset="100%" stopColor="#475569" />
+                </linearGradient>
+                <linearGradient id="psu-chassis-grad" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stopColor="#334155" />
+                  <stop offset="55%" stopColor="#1e293b" />
+                  <stop offset="100%" stopColor="#0f172a" />
+                </linearGradient>
+                <linearGradient id="copper-coil-grad" x1="0" y1="0" x2="1" y2="0">
+                  <stop offset="0%" stopColor="#b45309" />
+                  <stop offset="50%" stopColor="#f59e0b" />
+                  <stop offset="100%" stopColor="#92400e" />
+                </linearGradient>
+                <linearGradient id="lcd-glass-grad" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stopColor="#0b1224" />
+                  <stop offset="65%" stopColor="#0f172a" />
+                  <stop offset="100%" stopColor="#172554" />
+                </linearGradient>
+                <radialGradient id="mushroom-red-grad" cx="38%" cy="32%" r="68%">
+                  <stop offset="0%" stopColor="#fca5a5" />
+                  <stop offset="35%" stopColor="#ef4444" />
+                  <stop offset="100%" stopColor="#991b1b" />
+                </radialGradient>
               </defs>
 
               {/* 1. Plat Dasar Panel (Mounting Plate Enclosure / Box Operator HMI / OP Mounting) */}
@@ -3257,7 +3500,7 @@ export function ProjectControlPanelLayoutEditor({
                     y="8"
                     width={layoutData.enclosure.widthMm - 16}
                     height={layoutData.enclosure.heightMm - 16}
-                    fill="#1e293b"
+                    fill="url(#hmi-door-grad)"
                     stroke="#475569"
                     strokeWidth="2"
                     rx="6"
@@ -3327,7 +3570,7 @@ export function ProjectControlPanelLayoutEditor({
                     y="0"
                     width={layoutData.enclosure.widthMm}
                     height={layoutData.enclosure.heightMm}
-                    fill={activePanelMode === "OP_MOUNTING" ? "#f1f5f9" : "#f8fafc"}
+                    fill={activePanelMode === "OP_MOUNTING" ? "#f1f5f9" : "url(#plate-steel-grad)"}
                     stroke="#64748b"
                     strokeWidth="2"
                     rx="6"
@@ -3537,18 +3780,21 @@ export function ProjectControlPanelLayoutEditor({
                           y="0"
                           width={it.widthMm}
                           height={it.heightMm}
-                          fill="#475569"
+                          fill="url(#duct-pvc-grad)"
                           stroke={isSelected ? "#3b82f6" : "#1e293b"}
                           strokeWidth={isSelected ? 2 : 1}
                           rx="2"
+                          filter="drop-shadow(0 2px 3px rgba(0,0,0,0.22))"
                         />
                         <rect
                           x="0"
-                          y="0"
+                          y="3"
                           width={it.widthMm}
-                          height={it.heightMm}
+                          height={Math.max(4, it.heightMm - 6)}
                           fill="url(#duct-slots-h)"
+                          opacity="0.95"
                         />
+                        <line x1="2" y1="3" x2={it.widthMm - 2} y2="3" stroke="#94a3b8" strokeWidth="0.8" opacity="0.65" />
                         <text
                           x={it.widthMm / 2}
                           y={it.heightMm / 2 + 3}
@@ -3619,18 +3865,21 @@ export function ProjectControlPanelLayoutEditor({
                           y="0"
                           width={it.widthMm}
                           height={it.heightMm}
-                          fill="#475569"
+                          fill="url(#duct-pvc-grad)"
                           stroke={isSelected ? "#3b82f6" : "#1e293b"}
                           strokeWidth={isSelected ? 2 : 1}
                           rx="2"
+                          filter="drop-shadow(0 2px 3px rgba(0,0,0,0.22))"
                         />
                         <rect
-                          x="0"
+                          x="3"
                           y="0"
-                          width={it.widthMm}
+                          width={Math.max(4, it.widthMm - 6)}
                           height={it.heightMm}
                           fill="url(#duct-slots-v)"
+                          opacity="0.95"
                         />
+                        <line x1="3" y1="2" x2="3" y2={it.heightMm - 2} stroke="#94a3b8" strokeWidth="0.8" opacity="0.65" />
 
                         {isSingleSelected && (
                           <g
@@ -3690,9 +3939,10 @@ export function ProjectControlPanelLayoutEditor({
                           y="0"
                           width={it.widthMm}
                           height={it.heightMm}
-                          fill="#cbd5e1"
-                          stroke={isSelected ? "#3b82f6" : "#94a3b8"}
+                          fill="url(#din-rail-grad)"
+                          stroke={isSelected ? "#3b82f6" : "#64748b"}
                           strokeWidth={isSelected ? 2 : 1}
+                          filter="drop-shadow(0 1.5px 2px rgba(0,0,0,0.18))"
                         />
                         {isVerticalRail ? (
                           <>
@@ -3855,7 +4105,7 @@ export function ProjectControlPanelLayoutEditor({
                                     ? "#1e293b"
                                     : "#ffffff"
                                 : it.category === "POWER_SUPPLY" || it.category === "HUB_SWITCH"
-                                  ? "#1e293b"
+                                  ? "url(#psu-chassis-grad)"
                                   : it.category === "MCCB"
                                     ? "#f8fafc"
                                     : it.category === "MCB" || it.category === "CONTACTOR"
@@ -4157,87 +4407,134 @@ export function ProjectControlPanelLayoutEditor({
                       {/* Detail Visual: POWER SUPPLY (Sesuai Datasheet Gambar 2: Omron S8VK-G / Autonics SPB) */}
                       {it.category === "POWER_SUPPLY" && (
                         <>
-                          {/* Terminal Atas (Output DC) */}
-                          <rect x="2" y="2" width={it.widthMm - 4} height="14" fill="#334155" rx="1" />
-                          <line x1="6" y1="9" x2={it.widthMm - 6} y2="9" stroke="#64748b" strokeWidth="1" strokeDasharray="3,3" />
-                          <text x={it.widthMm / 2} y="11" textAnchor="middle" fontSize="6.5" fill="#38bdf8" fontFamily="monospace" fontWeight="bold">
-                            -V +V
+                          {/* Terminal Atas (Output DC + Sekrup Metalik) */}
+                          <rect x="2" y="2" width={it.widthMm - 4} height="15" fill="#334155" stroke="#475569" strokeWidth="0.6" rx="1" />
+                          {[0.2, 0.4, 0.6, 0.8].map((rx, sIdx) => (
+                            <g key={sIdx}>
+                              <circle cx={it.widthMm * rx} cy="6.5" r="2.1" fill="#cbd5e1" stroke="#0f172a" strokeWidth="0.5" />
+                              <line x1={it.widthMm * rx - 1.3} y1="6.5" x2={it.widthMm * rx + 1.3} y2="6.5" stroke="#475569" strokeWidth="0.6" />
+                            </g>
+                          ))}
+                          <text x={it.widthMm / 2} y="14.5" textAnchor="middle" fontSize="6" fill="#38bdf8" fontFamily="monospace" fontWeight="bold">
+                            -V   +V
                           </text>
 
                           {/* LED Indikator DC OK (Hijau) & Potensio V.ADJ */}
-                          <circle cx={it.widthMm / 2 - 5} cy="26" r="2.5" fill="#22c55e" />
-                          <text x={it.widthMm / 2 + 3} y="28.5" fontSize="6.5" fill="#4ade80" fontWeight="bold">
+                          <circle cx={Math.max(8, it.widthMm * 0.25)} cy="26" r="2.6" fill="#22c55e" stroke="#14532d" strokeWidth="0.6" />
+                          <text x={Math.max(14, it.widthMm * 0.38)} y="28" fontSize="5.8" fill="#4ade80" fontWeight="bold">
                             DC OK
                           </text>
+                          <circle cx={it.widthMm - 9} cy="26" r="2.4" fill="#94a3b8" stroke="#0f172a" strokeWidth="0.6" />
+                          <line x1={it.widthMm - 10.5} y1="26" x2={it.widthMm - 7.5} y2="26" stroke="#0f172a" strokeWidth="0.8" />
 
                           {/* Label Nama & Tipe */}
-                          <text x={it.widthMm / 2} y="48" textAnchor="middle" fontSize="8" fill="#ffffff" fontWeight="extrabold">
+                          <text x={it.widthMm / 2} y="47" textAnchor="middle" fontSize="8" fill="#ffffff" fontWeight="extrabold">
                             {it.tagLabel || "24VDC"}
                           </text>
-                          <text x={it.widthMm / 2} y="58" textAnchor="middle" fontSize="6.5" fill="#94a3b8">
-                            POWER
+                          <text x={it.widthMm / 2} y="56.5" textAnchor="middle" fontSize="6" fill="#94a3b8" fontWeight="bold">
+                            S8VK POWER
                           </text>
 
-                          {/* Ventilasi Kisi-kisi Tengah */}
-                          <rect x="4" y={it.heightMm / 2} width={it.widthMm - 8} height="16" fill="#0f172a" rx="1" />
-                          <line x1="6" y1={it.heightMm / 2 + 4} x2={it.widthMm - 6} y2={it.heightMm / 2 + 4} stroke="#334155" strokeWidth="1" />
-                          <line x1="6" y1={it.heightMm / 2 + 8} x2={it.widthMm - 6} y2={it.heightMm / 2 + 8} stroke="#334155" strokeWidth="1" />
-                          <line x1="6" y1={it.heightMm / 2 + 12} x2={it.widthMm - 6} y2={it.heightMm / 2 + 12} stroke="#334155" strokeWidth="1" />
+                          {/* Ventilasi Kisi-kisi Honeycomb Tengah */}
+                          <rect x="4" y={it.heightMm / 2} width={it.widthMm - 8} height="18" fill="#020617" stroke="#334155" strokeWidth="0.6" rx="1.5" />
+                          {[4, 8, 12, 15].map((dy) => (
+                            <line key={dy} x1="6" y1={it.heightMm / 2 + dy} x2={it.widthMm - 6} y2={it.heightMm / 2 + dy} stroke="#475569" strokeWidth="1.2" strokeDasharray="3,2" />
+                          ))}
 
-                          {/* Terminal Input Bawah (AC L N PE) */}
-                          <rect x="2" y={it.heightMm - 16} width={it.widthMm - 4} height="14" fill="#334155" rx="1" />
-                          <text x={it.widthMm / 2} y={it.heightMm - 6.5} textAnchor="middle" fontSize="6.5" fill="#f8fafc" fontFamily="monospace" fontWeight="bold">
-                            L N PE
+                          {/* Terminal Input Bawah (AC L N PE + Sekrup) */}
+                          <rect x="2" y={it.heightMm - 17} width={it.widthMm - 4} height="15" fill="#334155" stroke="#475569" strokeWidth="0.6" rx="1" />
+                          {[0.25, 0.5, 0.75].map((rx, sIdx) => (
+                            <g key={sIdx}>
+                              <circle cx={it.widthMm * rx} cy={it.heightMm - 12} r="2.1" fill="#cbd5e1" stroke="#0f172a" strokeWidth="0.5" />
+                              <line x1={it.widthMm * rx - 1.3} y1={it.heightMm - 12} x2={it.widthMm * rx + 1.3} y2={it.heightMm - 12} stroke="#475569" strokeWidth="0.6" />
+                            </g>
+                          ))}
+                          <text x={it.widthMm / 2} y={it.heightMm - 4.5} textAnchor="middle" fontSize="6" fill="#f8fafc" fontFamily="monospace" fontWeight="bold">
+                            L   N   PE
                           </text>
                         </>
                       )}
 
-                      {/* Detail Visual: MCB (Schneider / Chint) */}
-                      {it.category === "MCB" && (
-                        <>
-                          <rect x="2" y="3" width={it.widthMm - 4} height="9" fill="#e2e8f0" rx="1" />
-                          {/* Saklar Toggle Tuas Oranye */}
-                          <rect x={it.widthMm / 2 - 4} y="26" width="8" height="18" fill="#0f172a" rx="2" />
-                          <rect x={it.widthMm / 2 - 3} y="27" width="6" height="7" fill="#ea580c" rx="1" />
-                          {/* VisiTrip Window Merah */}
-                          <rect x={it.widthMm / 2 - 3} y="48" width="6" height="4" fill="#ef4444" rx="0.5" />
-                          <text x={it.widthMm / 2} y="64" textAnchor="middle" fontSize="7.5" fill="#0f172a" fontWeight="extrabold">
-                            {it.tagLabel || "MCB"}
-                          </text>
-                          <rect x="2" y={it.heightMm - 12} width={it.widthMm - 4} height="9" fill="#e2e8f0" rx="1" />
-                        </>
-                      )}
+                      {/* Detail Visual: MCB Multi-Pole Dinamis (1P / 2P / 3P / 4P) */}
+                      {it.category === "MCB" && (() => {
+                        const poles = it.widthMm >= 66 ? 4 : it.widthMm >= 50 ? 3 : it.widthMm >= 32 ? 2 : 1;
+                        const poleW = it.widthMm / poles;
+                        return (
+                          <>
+                            {Array.from({ length: poles }).map((_, pIdx) => {
+                              const px = pIdx * poleW;
+                              return (
+                                <g key={pIdx}>
+                                  {pIdx > 0 && (
+                                    <line x1={px} y1="1" x2={px} y2={it.heightMm - 1} stroke="#cbd5e1" strokeWidth="0.8" />
+                                  )}
+                                  {/* Sekrup Terminal Atas & Bawah */}
+                                  <rect x={px + 2} y="2" width={Math.max(4, poleW - 4)} height="10" fill="#e2e8f0" rx="1" />
+                                  <circle cx={px + poleW / 2} cy="7" r="2.4" fill="#64748b" stroke="#334155" strokeWidth="0.6" />
+                                  <line x1={px + poleW / 2 - 1.5} y1="7" x2={px + poleW / 2 + 1.5} y2="7" stroke="#0f172a" strokeWidth="0.7" />
+                                  {/* Tuas Toggle Per Pole */}
+                                  <rect x={px + poleW / 2 - 4} y="25" width="8" height="18" fill="#0f172a" rx="1.5" />
+                                  <rect x={px + poleW / 2 - 3} y="26.5" width="6" height="7" fill="#ea580c" rx="1" />
+                                  {/* VisiTrip Flag */}
+                                  <rect x={px + poleW / 2 - 3} y="46" width="6" height="4" fill="#16a34a" rx="0.5" />
+                                  {/* Sekrup Bawah */}
+                                  <rect x={px + 2} y={it.heightMm - 12} width={Math.max(4, poleW - 4)} height="10" fill="#e2e8f0" rx="1" />
+                                  <circle cx={px + poleW / 2} cy={it.heightMm - 7} r="2.4" fill="#64748b" stroke="#334155" strokeWidth="0.6" />
+                                </g>
+                              );
+                            })}
+                            {/* Tie-bar penghubung multi-pole */}
+                            {poles > 1 && (
+                              <rect x="6" y="28" width={it.widthMm - 12} height="4.5" fill="#c2410c" stroke="#7c2d12" strokeWidth="0.5" rx="1" />
+                            )}
+                            <rect x="3" y="54" width={it.widthMm - 6} height="12" fill="#f1f5f9" rx="1" />
+                            <text x={it.widthMm / 2} y="62.5" textAnchor="middle" fontSize="6.8" fill="#0f172a" fontWeight="extrabold">
+                              {it.tagLabel || `MCB ${poles}P`}
+                            </text>
+                          </>
+                        );
+                      })()}
 
                       {/* Detail Visual: RELAY OMRON MY2N / G2R / MY4N + SOCKET DIN RAIL */}
                       {it.category === "RELAY" && (
                         <>
-                          {/* Bodi Transparan Relay */}
+                          {/* Base Socket Atas & Bawah dengan Sekrup Terminal */}
+                          <rect x="1" y="1" width={Math.max(12, it.widthMm - 2)} height="10" fill="#0f172a" rx="1" />
+                          <circle cx={Math.max(4, it.widthMm * 0.3)} cy="5.5" r="1.6" fill="#cbd5e1" />
+                          <circle cx={Math.min(it.widthMm - 4, it.widthMm * 0.7)} cy="5.5" r="1.6" fill="#cbd5e1" />
+
+                          {/* Bodi Transparan Relay dengan kilau kaca */}
                           <rect
                             x="2"
-                            y="6"
+                            y="9"
                             width={Math.max(10, it.widthMm - 4)}
-                            height={Math.max(20, it.heightMm - 20)}
+                            height={Math.max(20, it.heightMm - 23)}
                             fill="#38bdf8"
-                            fillOpacity="0.25"
+                            fillOpacity="0.24"
                             stroke="#0284c7"
-                            strokeWidth="1"
+                            strokeWidth="1.1"
                             rx="2"
                           />
-                          {/* Gulungan Kawat Tembaga (Copper Coil) */}
+                          <line x1="4" y1="11" x2="4" y2={Math.max(14, it.heightMm - 16)} stroke="#ffffff" strokeWidth="1" opacity="0.55" />
+                          {/* Gulungan Kawat Tembaga (Copper Coil 3D) */}
                           <rect
-                            x={it.widthMm / 2 - (it.widthMm < 20 ? 3.5 : 5)}
+                            x={it.widthMm / 2 - (it.widthMm < 20 ? 3.5 : 5.5)}
                             y="16"
-                            width={it.widthMm < 20 ? 7 : 10}
-                            height={it.widthMm < 20 ? 12 : 15}
-                            fill="#d97706"
-                            rx="1"
+                            width={it.widthMm < 20 ? 7 : 11}
+                            height={it.widthMm < 20 ? 12 : 16}
+                            fill="url(#copper-coil-grad)"
+                            stroke="#78350f"
+                            strokeWidth="0.6"
+                            rx="1.2"
                           />
                           {/* LED Indikator Merah */}
                           <circle
                             cx={it.widthMm / 2}
                             cy={it.widthMm < 20 ? 34 : 38}
-                            r={it.widthMm < 20 ? 2 : 2.5}
+                            r={it.widthMm < 20 ? 2 : 2.6}
                             fill="#ef4444"
+                            stroke="#fca5a5"
+                            strokeWidth="0.6"
                           />
                           {/* Base Socket Din Rail Hitam */}
                           <rect
@@ -4252,7 +4549,7 @@ export function ProjectControlPanelLayoutEditor({
                             x={it.widthMm / 2}
                             y={it.heightMm - 5}
                             textAnchor="middle"
-                            fontSize={it.widthMm < 20 ? "5.5" : "7"}
+                            fontSize={it.widthMm < 20 ? "5.2" : "6.8"}
                             fill="#ffffff"
                             fontWeight="bold"
                           >
@@ -4380,7 +4677,7 @@ export function ProjectControlPanelLayoutEditor({
                             y="13"
                             width={it.widthMm - 12}
                             height={it.heightMm - 19}
-                            fill="#020617"
+                            fill="url(#lcd-glass-grad)"
                             stroke="#1e293b"
                             strokeWidth="1"
                             rx="2"
@@ -4501,20 +4798,24 @@ export function ProjectControlPanelLayoutEditor({
                             STOP
                           </text>
 
-                          {/* Tombol Jamur Merah (Red Mushroom Head Ø40mm) */}
+                          {/* Tombol Jamur Merah (Red Mushroom Head Ø40mm + Efek Kubah 3D) */}
                           <circle
                             cx={it.widthMm / 2}
                             cy={it.heightMm / 2}
                             r={Math.max(8, Math.min(it.widthMm, it.heightMm) / 2 - 10)}
-                            fill="#dc2626"
-                            stroke="#991b1b"
-                            strokeWidth="2.5"
+                            fill="url(#mushroom-red-grad)"
+                            stroke="#7f1d1d"
+                            strokeWidth="2.2"
+                            filter="drop-shadow(0 2px 3px rgba(0,0,0,0.45))"
                           />
-                          <circle
-                            cx={it.widthMm / 2}
-                            cy={it.heightMm / 2}
-                            r={Math.max(5, Math.min(it.widthMm, it.heightMm) / 2 - 14)}
-                            fill="#ef4444"
+                          <ellipse
+                            cx={it.widthMm / 2 - 3.5}
+                            cy={it.heightMm / 2 - 4}
+                            rx="4.5"
+                            ry="2.5"
+                            fill="#ffffff"
+                            opacity="0.32"
+                            transform={`rotate(-25 ${it.widthMm / 2 - 3.5} ${it.heightMm / 2 - 4})`}
                           />
 
                           {/* Twist-to-Release Arrow Icon di Tengah Mushroom */}
@@ -4663,15 +4964,16 @@ export function ProjectControlPanelLayoutEditor({
                               cx={it.widthMm / 2}
                               cy={btnCenterY}
                               r="15"
-                              fill="#e2e8f0"
-                              stroke="#64748b"
-                              strokeWidth="2"
+                              fill="url(#chrome-bezel-grad)"
+                              stroke="#475569"
+                              strokeWidth="1.8"
+                              filter="drop-shadow(0 1.5px 2px rgba(0,0,0,0.35))"
                             />
                             <circle
                               cx={it.widthMm / 2}
                               cy={btnCenterY}
                               r="12"
-                              fill="#94a3b8"
+                              fill="#64748b"
                             />
 
                             {/* Tombol Bundar Flush Actuator */}
@@ -4688,6 +4990,15 @@ export function ProjectControlPanelLayoutEditor({
                               cy={btnCenterY}
                               r="7"
                               fill={innerGlow}
+                            />
+                            <ellipse
+                              cx={it.widthMm / 2 - 2.5}
+                              cy={btnCenterY - 3}
+                              rx="3"
+                              ry="1.5"
+                              fill="#ffffff"
+                              opacity="0.4"
+                              transform={`rotate(-25 ${it.widthMm / 2 - 2.5} ${btnCenterY - 3})`}
                             />
 
                             {/* Simbol Ikon Tengah */}
@@ -4725,9 +5036,19 @@ export function ProjectControlPanelLayoutEditor({
 
                       {/* Detail Visual: SELECTOR SWITCH & KEY SWITCH (FUJI / IDEC Ø22mm) */}
                       {it.category === "SELECTOR_SWITCH" && (() => {
-                        const isKey = it.specificModel?.includes("KEY") || it.name.toLowerCase().includes("key");
+                        const selInfo = detectSelectorSwitchInfo({
+                          partType: it.partType,
+                          partName: it.name,
+                          spesifikasi: it.specificModel,
+                        });
+                        const selVariant = selInfo?.variant ?? "2_POSISI";
+                        const isKey =
+                          Boolean(selInfo?.isKeySwitch) ||
+                          Boolean(it.specificModel?.includes("KEY")) ||
+                          it.name.toLowerCase().includes("key");
                         const switchCenterY =
                           it.heightMm > 40 ? Math.round(it.heightMm - 18) : it.heightMm / 2;
+                        const leverAngle = selVariant === "1_POSISI" ? 38 : selVariant === "3_POSISI" ? 0 : -28;
 
                         return (
                           <>
@@ -4750,7 +5071,20 @@ export function ProjectControlPanelLayoutEditor({
                               fill="#ffffff"
                               fontWeight="extrabold"
                             >
-                              {it.tagLabel || (isKey ? "KEY SW" : "MAN / AUTO")}
+                              {it.tagLabel || (isKey ? "KEY SW" : selVariant === "1_POSISI" ? "ON / OFF" : selVariant === "3_POSISI" ? "1-OFF-2" : "MAN / AUTO")}
+                            </text>
+
+                            {/* Indikator Dial Posisi di Sekitar Bezel */}
+                            <text x={it.widthMm / 2 - 12} y={switchCenterY - 9} textAnchor="middle" fontSize="4.2" fill="#94a3b8" fontWeight="bold">
+                              {selVariant === "1_POSISI" ? "O" : "I"}
+                            </text>
+                            {selVariant === "3_POSISI" && (
+                              <text x={it.widthMm / 2} y={switchCenterY - 14} textAnchor="middle" fontSize="4.2" fill="#94a3b8" fontWeight="bold">
+                                O
+                              </text>
+                            )}
+                            <text x={it.widthMm / 2 + 12} y={switchCenterY - 9} textAnchor="middle" fontSize="4.2" fill="#38bdf8" fontWeight="bold">
+                              {selVariant === "1_POSISI" ? "I" : "II"}
                             </text>
 
                             {/* Bezel Ring Logam Ø22mm */}
@@ -4758,9 +5092,10 @@ export function ProjectControlPanelLayoutEditor({
                               cx={it.widthMm / 2}
                               cy={switchCenterY}
                               r="15"
-                              fill="#cbd5e1"
+                              fill="url(#chrome-bezel-grad)"
                               stroke="#475569"
-                              strokeWidth="2"
+                              strokeWidth="1.8"
+                              filter="drop-shadow(0 1.5px 2px rgba(0,0,0,0.35))"
                             />
 
                             {isKey ? (
@@ -4781,6 +5116,9 @@ export function ProjectControlPanelLayoutEditor({
                                 <circle cx={it.widthMm / 2} cy={switchCenterY} r="11" fill="#1e293b" />
                                 {/* Tanda Penunjuk Posisi Sudut */}
                                 <circle cx={it.widthMm / 2 - 9} cy={switchCenterY - 6} r="1" fill="#94a3b8" />
+                                {selVariant === "3_POSISI" && (
+                                  <circle cx={it.widthMm / 2} cy={switchCenterY - 10} r="1" fill="#94a3b8" />
+                                )}
                                 <circle cx={it.widthMm / 2 + 9} cy={switchCenterY - 6} r="1" fill="#94a3b8" />
                                 {/* Tuas Putar Hitam Tebal */}
                                 <rect
@@ -4792,7 +5130,7 @@ export function ProjectControlPanelLayoutEditor({
                                   stroke="#334155"
                                   strokeWidth="1"
                                   rx="2"
-                                  transform={`rotate(-25, ${it.widthMm / 2}, ${switchCenterY})`}
+                                  transform={`rotate(${leverAngle}, ${it.widthMm / 2}, ${switchCenterY})`}
                                 />
                                 <line
                                   x1={it.widthMm / 2}
@@ -4802,7 +5140,7 @@ export function ProjectControlPanelLayoutEditor({
                                   stroke="#ffffff"
                                   strokeWidth="1.5"
                                   strokeLinecap="round"
-                                  transform={`rotate(-25, ${it.widthMm / 2}, ${switchCenterY})`}
+                                  transform={`rotate(${leverAngle}, ${it.widthMm / 2}, ${switchCenterY})`}
                                 />
                               </>
                             )}
@@ -4891,9 +5229,10 @@ export function ProjectControlPanelLayoutEditor({
                               cx={it.widthMm / 2}
                               cy={lampCenterY}
                               r="15"
-                              fill="#cbd5e1"
-                              stroke="#64748b"
-                              strokeWidth="2"
+                              fill="url(#chrome-bezel-grad)"
+                              stroke="#475569"
+                              strokeWidth="1.8"
+                              filter="drop-shadow(0 1.5px 2px rgba(0,0,0,0.35))"
                             />
                             {/* Lensa Fresnel Kubah Bersinar */}
                             <circle
@@ -5707,6 +6046,8 @@ export function ProjectControlPanelLayoutEditor({
         );
       })()}
         </div>
+        </div>
+        )}
 
         {/* Panel Multi-Select Inspector saat memilih >= 2 item (Ctrl + Klik Kiri) */}
         {selectedItems.length > 1 && (

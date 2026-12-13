@@ -44,6 +44,14 @@ import { PlcAddressTablePanel } from "@/components/PlcAddressTablePanel";
 import type { CatalogComponentDTO } from "@/lib/catalog-queries";
 import { formatRupiah, formatTanggalId } from "@/lib/date-utils";
 import { formatCatalogItemForPr } from "@/lib/pr-catalog-default";
+import {
+  PartThumbnail,
+  SelectorSwitchPositionBadge,
+} from "@/components/PartThumbnail";
+import {
+  applySelectorPositionToFields,
+  detectSelectorSwitchInfo,
+} from "@/lib/part-visual-classifier";
 import type { UserRole } from "@/lib/users";
 import {
   computeChecklistProgress,
@@ -1298,6 +1306,12 @@ export function ProjectDetailClient({
                           const isMissingRev =
                             c.statusImport === "HILANG_DI_REVISI";
                           const isNewRev = c.statusImport === "BARU";
+                          const selectorInfo = detectSelectorSwitchInfo({
+                            partType: c.partType,
+                            partName: c.partName,
+                            merek: c.supplier,
+                            spesifikasi: c.catatanPr,
+                          });
 
                           return (
                             <tr
@@ -1325,14 +1339,23 @@ export function ProjectDetailClient({
                                 {c.noPr ?? "-"}
                               </td>
                               <td className="p-2.5">
-                                <div className="flex items-center gap-1.5 flex-wrap">
-                                  <span
-                                    className={`font-bold text-slate-900 ${
-                                      isMissingRev ? "line-through" : ""
-                                    }`}
-                                  >
-                                    {c.partType}
-                                  </span>
+                                <div className="flex items-start gap-2.5">
+                                  <PartThumbnail
+                                    partType={c.partType}
+                                    partName={c.partName}
+                                    merek={c.supplier}
+                                    spesifikasi={c.catatanPr}
+                                    size="sm"
+                                  />
+                                  <div className="min-w-0 flex-1">
+                                    <div className="flex items-center gap-1.5 flex-wrap">
+                                      <span
+                                        className={`font-bold text-slate-900 ${
+                                          isMissingRev ? "line-through" : ""
+                                        }`}
+                                      >
+                                        {c.partType}
+                                      </span>
                                   {c.perluDicek && (
                                     <span
                                       title={c.alasanDicek ?? "Perlu dicek"}
@@ -1392,6 +1415,24 @@ export function ProjectDetailClient({
                                   {c.partName}{" "}
                                   {c.supplier ? `• ${c.supplier}` : ""}
                                 </div>
+                                {selectorInfo && (
+                                  <div className="mt-1">
+                                    <SelectorSwitchPositionBadge
+                                      info={selectorInfo}
+                                      onSelectVariant={(variant) => {
+                                        const updated = applySelectorPositionToFields(
+                                          {
+                                            partType: c.partType,
+                                            partName: c.partName,
+                                            catatanPr: c.catatanPr ?? "",
+                                          },
+                                          variant
+                                        );
+                                        quickUpdateComponent(c.id, updated);
+                                      }}
+                                    />
+                                  </div>
+                                )}
                                 {c.perluDicek && (
                                   <div className="mt-1 flex items-center gap-2 text-[11px] text-amber-800">
                                     <span>
@@ -1413,6 +1454,8 @@ export function ProjectDetailClient({
                                     </button>
                                   </div>
                                 )}
+                                  </div>
+                                </div>
                               </td>
                               <td className="p-2.5 text-center font-bold text-slate-800 whitespace-nowrap">
                                 {c.qty} {c.unit ?? ""}
@@ -1780,10 +1823,61 @@ export function ProjectDetailClient({
       {addCompOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
           <div className="w-full max-w-lg rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden">
-            <div className="px-5 py-4 bg-slate-900 text-white font-bold">
-              Tambah Komponen Manual
+            <div className="px-5 py-4 bg-slate-900 text-white font-bold flex items-center justify-between">
+              <span>Tambah Komponen Manual</span>
+              <span className="text-[11px] text-blue-300 font-semibold">
+                Preview Gambar Otomatis
+              </span>
             </div>
             <form onSubmit={handleAddComponent} className="p-5 space-y-3 text-xs">
+              <div className="flex items-center gap-3 p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+                <PartThumbnail
+                  partType={newComp.partType}
+                  partName={newComp.partName}
+                  merek={newComp.supplier}
+                  spesifikasi={newComp.catatan}
+                  size="sm"
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="font-bold text-slate-900 truncate">
+                    {newComp.partType || "Ketik Part Code / Pilih Katalog"}
+                  </div>
+                  <div className="text-slate-500 truncate">
+                    {newComp.partName || "Nama / Jenis Komponen"}
+                  </div>
+                  {(() => {
+                    const sel = detectSelectorSwitchInfo({
+                      partType: newComp.partType,
+                      partName: newComp.partName,
+                      merek: newComp.supplier,
+                      spesifikasi: newComp.catatan,
+                    });
+                    return sel ? (
+                      <div className="mt-1">
+                        <SelectorSwitchPositionBadge
+                          info={sel}
+                          onSelectVariant={(variant) => {
+                            const updated = applySelectorPositionToFields(
+                              {
+                                partType: newComp.partType,
+                                partName: newComp.partName,
+                                catatanPr: newComp.catatan,
+                              },
+                              variant
+                            );
+                            setNewComp({
+                              ...newComp,
+                              partType: updated.partType,
+                              partName: updated.partName,
+                              catatan: updated.catatanPr,
+                            });
+                          }}
+                        />
+                      </div>
+                    ) : null;
+                  })()}
+                </div>
+              </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block font-bold mb-1">Kelompok *</label>
