@@ -2,7 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  AlertTriangle,
+  CheckCircle2,
   Download,
+  ExternalLink,
   Printer,
   X,
   FileCode2,
@@ -24,6 +27,11 @@ import {
   type PanelLayoutItem,
   type OuterPanelLayoutData,
 } from "@/lib/panel-layout-template";
+import {
+  auditPanelLayoutAssets,
+  type OfficialAssetAuditSummary,
+} from "@/lib/official-part-audit";
+import { OfficialPartSvgContent } from "./panel-layout/OfficialPartVisual";
 
 interface PanelDrawingSheetModalProps {
   isOpen: boolean;
@@ -34,6 +42,7 @@ interface PanelDrawingSheetModalProps {
   plateDepth?: number;
   items: PanelLayoutItem[];
   outerPanel?: OuterPanelLayoutData;
+  assetAudit?: OfficialAssetAuditSummary;
   project: {
     kode: string;
     nama: string;
@@ -51,6 +60,7 @@ export function PanelDrawingSheetModal({
   plateDepth,
   items,
   outerPanel,
+  assetAudit,
   project,
 }: PanelDrawingSheetModalProps) {
   const printAreaRef = useRef<HTMLDivElement>(null);
@@ -65,6 +75,24 @@ export function PanelDrawingSheetModal({
   const [manualOffsets, setManualOffsets] = useState<Record<string, { x: number; y: number }>>({});
   const [manualScales, setManualScales] = useState<Record<string, number>>({});
   const [isDraggingDrawing, setIsDraggingDrawing] = useState(false);
+  const [includeMissingAlertPage, setIncludeMissingAlertPage] = useState(true);
+  const [showPlacedComponents, setShowPlacedComponents] = useState(true);
+
+  const audit = useMemo(
+    () =>
+      assetAudit ??
+      auditPanelLayoutAssets({
+        mainItems: mode === "MAIN" ? items : [],
+        hmiItems: mode === "HMI" ? items : [],
+        opMountingItems: mode === "OP_MOUNTING" ? items : [],
+      }),
+    [assetAudit, mode, items]
+  );
+
+  const placedComponentItems = useMemo(
+    () => items.filter((it) => it.type === "COMPONENT"),
+    [items]
+  );
 
   const manualOffset = manualOffsets[mode] ?? { x: 0, y: 0 };
   const manualScale = manualScales[mode] ?? 1;
@@ -260,8 +288,8 @@ export function PanelDrawingSheetModal({
   const cadToSheetY = (cadY: number) => plateBottomY - cadY * scale;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-2 sm:p-4 backdrop-blur-xs overflow-y-auto print:p-0 print:bg-white print:static">
-      <div className="relative w-full max-w-6xl bg-slate-900 border border-slate-700/80 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[96vh] print:max-h-none print:border-none print:shadow-none print:w-full print:rounded-none">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-2 sm:p-4 backdrop-blur-xs overflow-y-auto print:p-0 print:bg-white print:static print:overflow-visible">
+      <div className="relative w-full max-w-6xl bg-slate-900 border border-slate-700/80 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[96vh] print:max-h-none print:overflow-visible print:border-none print:shadow-none print:w-full print:rounded-none">
         {/* Header Modal (Tersembunyi saat Cetak) */}
         <div className="flex items-center justify-between px-5 py-3.5 bg-slate-800/90 border-b border-slate-700 text-white print:hidden">
           <div className="flex items-center gap-3">
@@ -337,7 +365,29 @@ export function PanelDrawingSheetModal({
             )}
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-2 flex-wrap">
+            {(mode === "MAIN" || mode === "OP_MOUNTING") && (
+              <label className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700 text-[11px] font-semibold text-slate-200 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={showPlacedComponents}
+                  onChange={(e) => setShowPlacedComponents(e.target.checked)}
+                  className="accent-blue-500 cursor-pointer"
+                />
+                <span>Tampilkan Komponen 2D ({placedComponentItems.length})</span>
+              </label>
+            )}
+
+            <label className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700 text-[11px] font-semibold text-slate-200 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={includeMissingAlertPage}
+                onChange={(e) => setIncludeMissingAlertPage(e.target.checked)}
+                className="accent-amber-500 cursor-pointer"
+              />
+              <span>Sertakan Halaman Alert Part di PDF</span>
+            </label>
+
             <div className="flex items-center gap-1 bg-slate-800 border border-slate-700 rounded-lg px-1.5 py-0.5">
               <button
                 type="button"
@@ -383,12 +433,35 @@ export function PanelDrawingSheetModal({
           </div>
         </div>
 
-        {/* Lembar Gambar Teknik (Bisa di-print langsung) */}
+        {/* Banner Alert Kelengkapan Aset Resmi untuk PDF (Tersembunyi saat Cetak) */}
+        {audit.missingForPdf.length > 0 && (
+          <div className="px-5 py-2 bg-amber-950/90 border-b border-amber-600/50 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-100 print:hidden">
+            <div className="flex items-center gap-2 min-w-0">
+              <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+              <span>
+                <strong>Alert PDF Kelengkapan Part:</strong>{" "}
+                <strong className="text-rose-300">{audit.missingCount} part belum ada Foto &amp; 2D CAD</strong>
+                {" • "}
+                <strong className="text-amber-300">{audit.missingCadCount} belum ada 2D CAD (.DXF)</strong>
+                {" • "}
+                <span>{audit.missingPhotoCount} belum ada Foto Resmi</span>.{" "}
+                {includeMissingAlertPage
+                  ? "Daftar spesifik tiap part otomatis dicetak di Halaman 2 PDF."
+                  : "Aktifkan 'Sertakan Halaman Alert Part di PDF' agar daftar ini ikut tercetak."}
+              </span>
+            </div>
+            <span className="px-2 py-0.5 rounded bg-amber-500/20 border border-amber-400/40 font-mono text-[11px] font-bold text-amber-200 shrink-0">
+              {audit.missingForPdf.length} Item Alert
+            </span>
+          </div>
+        )}
+
+        {/* Lembar Gambar Teknik (Bisa di-print langsung multi-halaman) */}
         <div
           ref={printAreaRef}
-          className="flex-1 overflow-auto p-4 sm:p-6 bg-slate-950 flex items-center justify-center print:p-0 print:bg-white"
+          className="flex-1 overflow-auto p-4 sm:p-6 bg-slate-950 flex flex-col items-center gap-6 print:block print:p-0 print:bg-white print:overflow-visible"
         >
-          <div className="bg-white text-black shadow-2xl rounded-sm p-2 w-full max-w-[1050px] aspect-[1188/840] border border-slate-300 print:shadow-none print:border-none print:p-0 print:w-full print:max-w-none">
+          <div className="bg-white text-black shadow-2xl rounded-sm p-2 w-full max-w-[1050px] shrink-0 aspect-[1188/840] border border-slate-300 print:shadow-none print:border-none print:p-0 print:w-full print:max-w-none">
             <svg
               ref={sheetSvgRef}
               viewBox={`0 0 ${sheetW} ${sheetH}`}
@@ -1760,6 +1833,32 @@ export function PanelDrawingSheetModal({
                       );
                     })}
 
+                    {/* 5B. KOMPONEN TERPASANG (2D CAD RESMI ATAU KOTAK TEKNIS ISO MONOKROM) */}
+                    {showPlacedComponents &&
+                      placedComponentItems.map((it, idx) => {
+                        const cx = cadToSheetX(it.xMm);
+                        const cy = cadToSheetY(plateHeight - it.yMm);
+                        const cw = Math.max(4, it.widthMm * scale);
+                        const ch = Math.max(4, it.heightMm * scale);
+                        return (
+                          <svg
+                            key={`sheet-comp-${it.id}`}
+                            x={cx}
+                            y={cy}
+                            width={cw}
+                            height={ch}
+                            viewBox={`0 0 ${Math.max(8, it.widthMm)} ${Math.max(8, it.heightMm)}`}
+                            overflow="visible"
+                          >
+                            <OfficialPartSvgContent
+                              item={it}
+                              renderMode="CAD_2D"
+                              bomNumber={idx + 1}
+                            />
+                          </svg>
+                        );
+                      })}
+
                     {/* 6. DIMENSI ORDINAT / BASELINE SUMBU X (ATAS) */}
                     <g id="dimension-x-top">
                       <line
@@ -1863,6 +1962,149 @@ export function PanelDrawingSheetModal({
               </text>
             </svg>
           </div>
+
+          {/* HALAMAN 2 PDF: LAMPIRAN ALERT KELENGKAPAN GAMBAR & 2D CAD RESMI */}
+          {includeMissingAlertPage && (
+            <div
+              id="pdf-missing-asset-alert-sheet"
+              className="bg-white text-slate-900 shadow-2xl rounded-sm p-6 w-full max-w-[1050px] shrink-0 border-2 border-slate-800 break-before-page print:break-before-page print:shadow-none print:border print:border-slate-900 print:w-full print:max-w-none print:mt-0"
+              style={{ pageBreakBefore: "always" }}
+            >
+              {/* Header Engineering Alert Sheet */}
+              <div className="border-b-2 border-slate-900 pb-3 mb-4 flex flex-wrap items-start justify-between gap-4">
+                <div>
+                  <div className="inline-flex items-center gap-1.5 px-2 py-0.5 bg-slate-900 text-white text-[10px] font-bold tracking-wider uppercase rounded-xs mb-1">
+                    SHEET 2 — ASSET COMPLETENESS ALERT
+                  </div>
+                  <h4 className="text-base font-black text-slate-900 tracking-tight">
+                    ALERT KELENGKAPAN GAMBAR &amp; 2D CAD RESMI — DAFTAR PART BELUM TERSEDIA DI PDF
+                  </h4>
+                  <p className="text-xs text-slate-600 mt-0.5">
+                    Daftar spesifik setiap part pada panel &amp; katalog PR proyek yang belum memiliki gambar resmi pabrikan atau file 2D CAD (.DXF).
+                  </p>
+                </div>
+                <div className="text-right text-[11px] font-mono border border-slate-800 px-3 py-1.5 bg-slate-50">
+                  <div><strong>DWG NO:</strong> {metadata.kode}</div>
+                  <div><strong>PROYEK:</strong> {metadata.nama}</div>
+                  <div><strong>TANGGAL:</strong> {metadata.dateStr}</div>
+                </div>
+              </div>
+
+              {/* Ringkasan Statistik Audit */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mb-4 text-xs">
+                <div className="border border-slate-300 rounded p-2.5 bg-slate-50">
+                  <div className="text-[10px] font-bold text-slate-500 uppercase">Total Tipe Part</div>
+                  <div className="text-lg font-black text-slate-900">{audit.totalCount}</div>
+                </div>
+                <div className="border border-emerald-300 rounded p-2.5 bg-emerald-50">
+                  <div className="text-[10px] font-bold text-emerald-700 uppercase">Lengkap (Foto + 2D CAD)</div>
+                  <div className="text-lg font-black text-emerald-800">{audit.completeCount}</div>
+                </div>
+                <div className="border border-amber-300 rounded p-2.5 bg-amber-50">
+                  <div className="text-[10px] font-bold text-amber-700 uppercase">Parsial (Foto Saja / CAD Saja)</div>
+                  <div className="text-lg font-black text-amber-800">{audit.partialCount}</div>
+                </div>
+                <div className="border border-rose-300 rounded p-2.5 bg-rose-50">
+                  <div className="text-[10px] font-bold text-rose-700 uppercase">Belum Ada Foto &amp; CAD</div>
+                  <div className="text-lg font-black text-rose-800">{audit.missingCount}</div>
+                </div>
+              </div>
+
+              {/* Tabel Detail Semua Part Missing / Partial */}
+              {audit.missingForPdf.length === 0 ? (
+                <div className="border border-emerald-400 bg-emerald-50 rounded-lg p-4 flex items-center gap-3 text-emerald-900 text-xs font-bold">
+                  <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+                  <span>
+                    Semua part panel pada proyek ini sudah memiliki foto resmi dan 2D CAD resmi pabrikan.
+                  </span>
+                </div>
+              ) : (
+                <div className="overflow-x-auto border border-slate-800 rounded-sm">
+                  <table className="w-full text-left border-collapse text-[10.5px]">
+                    <thead>
+                      <tr className="bg-slate-900 text-white uppercase tracking-wider">
+                        <th className="py-1.5 px-2 border border-slate-700 w-8 text-center">No</th>
+                        <th className="py-1.5 px-2 border border-slate-700">Panel</th>
+                        <th className="py-1.5 px-2 border border-slate-700">Part Type / Kode</th>
+                        <th className="py-1.5 px-2 border border-slate-700">Nama Komponen</th>
+                        <th className="py-1.5 px-2 border border-slate-700">Merek</th>
+                        <th className="py-1.5 px-2 border border-slate-700 text-center">Dimensi</th>
+                        <th className="py-1.5 px-2 border border-slate-700 text-center">Foto Resmi</th>
+                        <th className="py-1.5 px-2 border border-slate-700 text-center">2D CAD (.DXF)</th>
+                        <th className="py-1.5 px-2 border border-slate-700">Keterangan &amp; Portal Resmi Pabrikan</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {audit.missingForPdf.map((row, idx) => (
+                        <tr
+                          key={row.key}
+                          className={
+                            row.status === "MISSING"
+                              ? "bg-rose-50/70"
+                              : idx % 2 === 0
+                                ? "bg-amber-50/40"
+                                : "bg-white"
+                          }
+                        >
+                          <td className="py-1.5 px-2 border border-slate-300 text-center font-mono font-bold">
+                            {idx + 1}
+                          </td>
+                          <td className="py-1.5 px-2 border border-slate-300 font-mono font-bold whitespace-nowrap">
+                            {row.location === "PR_UNPLACED" ? "PR (Belum dipasang)" : row.location}
+                          </td>
+                          <td className="py-1.5 px-2 border border-slate-300 font-mono font-extrabold text-slate-900">
+                            {row.partType}
+                            {row.qty > 1 && (
+                              <span className="ml-1 text-[9px] text-slate-600">(×{row.qty})</span>
+                            )}
+                          </td>
+                          <td className="py-1.5 px-2 border border-slate-300 text-slate-800">
+                            {row.partName}
+                          </td>
+                          <td className="py-1.5 px-2 border border-slate-300 font-semibold text-slate-900 whitespace-nowrap">
+                            {row.brand}
+                          </td>
+                          <td className="py-1.5 px-2 border border-slate-300 font-mono text-center whitespace-nowrap">
+                            {row.widthMm > 0 && row.heightMm > 0
+                              ? `${row.widthMm}×${row.heightMm}`
+                              : "-"}
+                          </td>
+                          <td className="py-1.5 px-2 border border-slate-300 text-center font-bold whitespace-nowrap">
+                            {row.hasPhoto ? (
+                              <span className="text-emerald-700">ADA</span>
+                            ) : (
+                              <span className="text-rose-700">BELUM ADA</span>
+                            )}
+                          </td>
+                          <td className="py-1.5 px-2 border border-slate-300 text-center font-bold whitespace-nowrap">
+                            {row.has2dCad ? (
+                              <span className="text-emerald-700">ADA</span>
+                            ) : (
+                              <span className="text-rose-700">BELUM ADA</span>
+                            )}
+                          </td>
+                          <td className="py-1.5 px-2 border border-slate-300 text-slate-700">
+                            <div>{row.missingReason || "-"}</div>
+                            {row.portalUrl && (
+                              <a
+                                href={row.portalUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-0.5 text-[9.5px] font-mono text-blue-700 underline mt-0.5"
+                              >
+                                <span>{row.portalUrl}</span>
+                                <ExternalLink className="w-2.5 h-2.5 inline print:hidden" />
+                              </a>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Footer info modal */}

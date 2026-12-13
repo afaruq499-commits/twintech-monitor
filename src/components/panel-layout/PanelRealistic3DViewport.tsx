@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  AlertTriangle,
   Box,
   ChevronRight,
   Compass,
@@ -32,7 +33,8 @@ import {
   projectScreenDeltaToPanelPlane,
   type Camera3DState,
 } from "@/lib/panel-3d-math";
-import { detectSelectorSwitchInfo } from "@/lib/part-visual-classifier";
+import { OfficialPartHtmlCard } from "./OfficialPartVisual";
+import { resolveOfficialPartAsset } from "@/lib/official-part-assets";
 
 export interface PanelRealistic3DViewportProps {
   activePanelMode: PanelViewMode;
@@ -128,243 +130,19 @@ function PanelItemFrontSvg3D({
     );
   }
 
-  if (item.category === "FAN") {
-    const cx = w / 2;
-    const cy = h / 2;
-    const r = Math.min(w, h) * 0.43;
+  if (item.type === "GROUND_BUSBAR") {
     return (
       <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-full block">
-        <rect x="0" y="0" width={w} height={h} rx="5" fill="#1e293b" stroke="#475569" strokeWidth="1.5" />
-        <circle cx={cx} cy={cy} r={r} fill="#020617" stroke="#64748b" strokeWidth="1.5" />
-        {[0, 51, 102, 153, 204, 255, 306].map((deg) => (
-          <path
-            key={deg}
-            d={`M ${cx} ${cy} Q ${cx + r * 0.45} ${cy - r * 0.55} ${cx + r * 0.85} ${cy - r * 0.22} Q ${cx + r * 0.6} ${cy + r * 0.15} ${cx} ${cy} Z`}
-            fill="#475569"
-            stroke="#64748b"
-            strokeWidth="0.6"
-            transform={`rotate(${deg} ${cx} ${cy})`}
-          />
-        ))}
-        <circle cx={cx} cy={cy} r={r * 0.28} fill="#0f172a" stroke="#94a3b8" strokeWidth="1.2" />
-        {[
-          [8, 8],
-          [w - 8, 8],
-          [8, h - 8],
-          [w - 8, h - 8],
-        ].map(([bx, by], i) => (
-          <circle key={i} cx={bx} cy={by} r="2.8" fill="#cbd5e1" stroke="#334155" strokeWidth="0.8" />
-        ))}
-      </svg>
-    );
-  }
-
-  if (item.category === "HMI") {
-    return (
-      <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-full block">
-        <rect x="0" y="0" width={w} height={h} rx="5" fill="#0f172a" stroke={isSelected ? "#38bdf8" : "#475569"} strokeWidth="2" />
-        <text x="8" y="9" fontSize="5.5" fill="#94a3b8" fontWeight="bold">MITSUBISHI GOT</text>
-        <circle cx={w - 8} cy="7" r="1.8" fill="#22c55e" />
-        <rect x="6" y="13" width={w - 12} height={h - 19} rx="2" fill="#082f49" stroke="#1e293b" strokeWidth="1" />
-        <rect x="7" y="14" width={w - 14} height="11" rx="1" fill="#1d4ed8" />
-        <text x="11" y="21.5" fontSize="5.5" fill="#eff6ff" fontWeight="bold">TWINTECH SPM AUTO</text>
-        <rect x={Math.max(14, w - 44)} y="16" width="32" height="7" rx="2" fill="#16a34a" />
-        <text x={Math.max(14, w - 28)} y="21" textAnchor="middle" fontSize="4.5" fill="#ffffff" fontWeight="bold">AUTO OK</text>
-        <rect x="12" y="31" width={Math.max(20, (w - 30) * 0.55)} height={Math.max(16, h - 58)} rx="2" fill="#0f172a" stroke="#38bdf8" strokeWidth="0.8" />
-        <text x="18" y="42" fontSize="6" fill="#38bdf8" fontWeight="bold">SERVO: READY</text>
-        <text x="18" y="51" fontSize="5.5" fill="#4ade80" fontWeight="bold">CYCLE: 00482</text>
-        <polygon points={`6,13 ${w * 0.48},13 6,${h * 0.58}`} fill="#ffffff" opacity="0.09" />
-      </svg>
-    );
-  }
-
-  if (item.category === "EMERGENCY_STOP") {
-    const cx = w / 2;
-    const cy = h / 2;
-    const rOuter = Math.min(w, h) / 2 - 1;
-    const rCap = Math.max(8, rOuter - 9);
-    return (
-      <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-full block">
-        <circle cx={cx} cy={cy} r={rOuter} fill="#facc15" stroke="#a16207" strokeWidth="1.8" />
-        <text x={cx} y={cy - 16} textAnchor="middle" fontSize="5" fontWeight="900" fill="#713f12">EMERGENCY</text>
-        <text x={cx} y={cy + 20} textAnchor="middle" fontSize="5" fontWeight="900" fill="#713f12">STOP</text>
-        <circle cx={cx} cy={cy} r={rCap} fill="#991b1b" />
-        <circle cx={cx} cy={cy - 1} r={rCap - 2} fill="#dc2626" stroke="#fca5a5" strokeWidth="0.6" />
-        <circle cx={cx} cy={cy - 1} r="5" fill="none" stroke="#ffffff" strokeWidth="1.2" strokeDasharray="4 2" />
-      </svg>
-    );
-  }
-
-  if (item.category === "SELECTOR_SWITCH") {
-    const selInfo = detectSelectorSwitchInfo({
-      partType: item.partType,
-      partName: item.name,
-      spesifikasi: item.specificModel,
-    });
-    const variant = selInfo?.variant ?? "2_POSISI";
-    const cy = h > 40 ? Math.round(h - 18) : h / 2;
-    const angle = variant === "1_POSISI" ? 38 : variant === "3_POSISI" ? 0 : -28;
-    const isKey = Boolean(selInfo?.isKeySwitch) || Boolean(item.specificModel?.includes("KEY"));
-    return (
-      <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-full block">
-        <rect x="3" y="2" width={w - 6} height="14" rx="2" fill="#0f172a" stroke="#475569" strokeWidth="1" />
-        <text x={w / 2} y="11" textAnchor="middle" fontSize="5.5" fontWeight="bold" fill="#ffffff">
-          {item.tagLabel || (variant === "1_POSISI" ? "ON/OFF" : variant === "3_POSISI" ? "1-O-2" : "MAN/AUTO")}
-        </text>
-        <circle cx={w / 2} cy={cy} r="15" fill="#cbd5e1" stroke="#475569" strokeWidth="1.8" />
-        <circle cx={w / 2} cy={cy} r="11" fill={isKey ? "#eab308" : "#1e293b"} />
-        <g transform={`rotate(${angle} ${w / 2} ${cy})`}>
-          <rect x={w / 2 - 3.5} y={cy - 10} width="7" height="20" rx="2" fill="#0f172a" stroke="#475569" strokeWidth="0.8" />
-          <line x1={w / 2} y1={cy - 8} x2={w / 2} y2={cy - 1} stroke="#ffffff" strokeWidth="1.5" />
-        </g>
-      </svg>
-    );
-  }
-
-  if (item.category === "PUSH_BUTTON" || item.category === "PILOT_LAMP" || item.category === "BUZZER") {
-    const cy = h > 40 ? Math.round(h - 18) : h / 2;
-    const lower = `${item.name} ${item.tagLabel ?? ""} ${item.specificModel ?? ""}`.toLowerCase();
-    const fill =
-      item.category === "BUZZER"
-        ? "#0f172a"
-        : /red|merah|stop|alarm|fault/.test(lower)
-          ? "#ef4444"
-          : /yellow|kuning|standby|jog/.test(lower)
-            ? "#eab308"
-            : /blue|biru|reset/.test(lower)
-              ? "#2563eb"
-              : /white|putih|origin|power/.test(lower)
-                ? "#f8fafc"
-                : "#22c55e";
-    return (
-      <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-full block">
-        <rect x="3" y="2" width={w - 6} height="14" rx="2" fill="#0f172a" stroke="#475569" strokeWidth="1" />
-        <text x={w / 2} y="11" textAnchor="middle" fontSize="5.5" fontWeight="bold" fill="#ffffff">
-          {item.tagLabel || (item.category === "BUZZER" ? "BUZZER" : "PB")}
-        </text>
-        <circle cx={w / 2} cy={cy} r="15" fill="#cbd5e1" stroke="#475569" strokeWidth="1.8" />
-        <circle cx={w / 2} cy={cy} r="11" fill={fill} stroke="#0f172a" strokeWidth="1" />
-        <ellipse cx={w / 2 - 2.5} cy={cy - 3} rx="3.5" ry="1.8" fill="#ffffff" opacity="0.45" />
-      </svg>
-    );
-  }
-
-  if (item.category === "MCB") {
-    const poles = w >= 66 ? 4 : w >= 50 ? 3 : w >= 32 ? 2 : 1;
-    const poleW = w / poles;
-    return (
-      <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-full block">
-        <rect x="0" y="0" width={w} height={h} rx="2" fill="#ffffff" stroke="#64748b" strokeWidth="1.2" />
-        {Array.from({ length: poles }).map((_, idx) => {
-          const px = idx * poleW;
-          return (
-            <g key={idx}>
-              {idx > 0 && <line x1={px} y1="0" x2={px} y2={h} stroke="#cbd5e1" strokeWidth="0.8" />}
-              <circle cx={px + poleW / 2} cy="6" r="2.3" fill="#64748b" />
-              <rect x={px + poleW / 2 - 4} y="24" width="8" height="17" rx="1.5" fill="#0f172a" />
-              <rect x={px + poleW / 2 - 3} y="25" width="6" height="7" rx="1" fill="#ea580c" />
-              <rect x={px + poleW / 2 - 3} y="44" width="6" height="4" rx="0.5" fill="#16a34a" />
-              <circle cx={px + poleW / 2} cy={h - 6} r="2.3" fill="#64748b" />
-            </g>
-          );
-        })}
-        {poles > 1 && <rect x="5" y="27" width={w - 10} height="4.5" rx="1" fill="#c2410c" />}
-        <text x={w / 2} y="62" textAnchor="middle" fontSize="6.8" fontWeight="bold" fill="#0f172a">
-          {item.tagLabel || `MCB ${poles}P`}
+        <rect x="0" y="0" width={w} height={h} fill="#d97706" stroke="#78350f" strokeWidth="1" rx="1" />
+        <text x={w / 2} y={h / 2 + 2.5} textAnchor="middle" fontSize="6" fontWeight="bold" fill="#fff">
+          {item.tagLabel || "PE"}
         </text>
       </svg>
     );
   }
 
-  if (item.category === "POWER_SUPPLY") {
-    return (
-      <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-full block">
-        <rect x="0" y="0" width={w} height={h} rx="3" fill="#1e293b" stroke="#0f172a" strokeWidth="1.4" />
-        <rect x="2" y="2" width={w - 4} height="14" rx="1" fill="#334155" />
-        <text x={w / 2} y="12" textAnchor="middle" fontSize="6" fill="#38bdf8" fontWeight="bold">-V +V</text>
-        <circle cx={Math.max(8, w * 0.25)} cy="25" r="2.5" fill="#22c55e" />
-        <text x={w * 0.58} y="27" textAnchor="middle" fontSize="5.5" fill="#4ade80" fontWeight="bold">DC OK</text>
-        <text x={w / 2} y="47" textAnchor="middle" fontSize="7.5" fill="#ffffff" fontWeight="extrabold">{item.tagLabel || "24VDC"}</text>
-        <rect x="4" y={h / 2} width={w - 8} height="16" rx="1" fill="#020617" />
-        <rect x="2" y={h - 16} width={w - 4} height="14" rx="1" fill="#334155" />
-        <text x={w / 2} y={h - 6.5} textAnchor="middle" fontSize="6" fill="#f8fafc" fontWeight="bold">L N PE</text>
-      </svg>
-    );
-  }
-
-  if (item.category === "RELAY") {
-    return (
-      <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-full block">
-        <rect x="0" y="0" width={w} height={h} rx="2" fill="#0f172a" stroke="#334155" strokeWidth="1" />
-        <rect x="2" y="7" width={Math.max(8, w - 4)} height={Math.max(16, h - 21)} rx="2" fill="#0284c7" fillOpacity="0.35" stroke="#38bdf8" strokeWidth="1" />
-        <rect x={w / 2 - 4} y="15" width="8" height="14" rx="1" fill="#d97706" />
-        <circle cx={w / 2} cy={Math.min(h - 18, 36)} r="2.3" fill="#ef4444" />
-        <rect x="1" y={h - 13} width={Math.max(10, w - 2)} height="11" rx="1" fill="#1e293b" />
-        <text x={w / 2} y={h - 5} textAnchor="middle" fontSize="5.5" fontWeight="bold" fill="#ffffff">
-          {item.tagLabel || "MY"}
-        </text>
-      </svg>
-    );
-  }
-
-  if (item.category === "SAFETY_RELAY") {
-    return (
-      <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-full block">
-        <rect x="0" y="0" width={w} height={h} rx="2" fill="#facc15" stroke="#ca8a04" strokeWidth="1.2" />
-        <rect x="2" y="2" width={w - 4} height="11" rx="1" fill="#713f12" />
-        <circle cx="8" cy="21" r="2" fill="#22c55e" />
-        <circle cx="16" cy="21" r="2" fill="#22c55e" />
-        <text x={w / 2} y={h / 2 + 3} textAnchor="middle" fontSize="8" fontWeight="900" fill="#0f172a">
-          {item.tagLabel || "G9SA"}
-        </text>
-        <rect x="2" y={h - 13} width={w - 4} height="11" rx="1" fill="#713f12" />
-      </svg>
-    );
-  }
-
-  if (item.category === "PLC") {
-    const isServo = item.specificModel === "SERVO_DRIVE_E_DFAS";
-    return (
-      <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-full block">
-        <rect x="0" y="0" width={w} height={h} rx="3" fill={isServo ? "#0f172a" : item.specificModel?.startsWith("PLC_") ? "#1e293b" : "#f8fafc"} stroke="#3b82f6" strokeWidth="1.2" />
-        {isServo ? (
-          <>
-            <rect x="3" y="12" width={w - 6} height="11" rx="1" fill="#facc15" />
-            <text x={w / 2} y="20" textAnchor="middle" fontSize="4.5" fontWeight="900" fill="#0f172a">MISUMI SERVO</text>
-            <rect x="5" y="28" width={w - 10} height="15" rx="1" fill="#020617" />
-            <text x={w / 2} y="38" textAnchor="middle" fontSize="7" fontFamily="monospace" fontWeight="bold" fill="#22c55e">r 000</text>
-          </>
-        ) : (
-          <>
-            <rect x="2" y="2" width={w - 4} height="12" rx="1" fill="#1e3a8a" />
-            <circle cx="8" cy="20" r="2" fill="#22c55e" />
-            <circle cx="15" cy="20" r="2" fill="#22c55e" />
-            <circle cx="22" cy="20" r="2" fill="#ef4444" />
-            <text x={w / 2} y={h / 2 + 2} textAnchor="middle" fontSize="7.5" fontWeight="900" fill={item.specificModel?.startsWith("PLC_") ? "#f8fafc" : "#0f172a"}>
-              {item.tagLabel || "PLC"}
-            </text>
-            <rect x="2" y={h - 14} width={w - 4} height="12" rx="1" fill="#1e3a8a" />
-          </>
-        )}
-      </svg>
-    );
-  }
-
-  return (
-    <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-full block">
-      <rect x="0" y="0" width={w} height={h} rx="2" fill={item.category === "HUB_SWITCH" || item.category === "CONTACTOR" ? "#1e293b" : "#f1f5f9"} stroke="#475569" strokeWidth="1.2" />
-      <text
-        x={w / 2}
-        y={h / 2 + 2.5}
-        textAnchor="middle"
-        fontSize={Math.max(4.5, Math.min(8, w * 0.16))}
-        fontWeight="extrabold"
-        fill={item.category === "HUB_SWITCH" || item.category === "CONTACTOR" ? "#f8fafc" : "#0f172a"}
-      >
-        {item.tagLabel || item.partType || item.name}
-      </text>
-    </svg>
-  );
+  // Semua komponen panel menggunakan foto produk resmi pabrikan / 2D CAD resmi / kotak ISO teknis (tanpa ilustrasi kartun)
+  return <OfficialPartHtmlCard item={item} isSelected={isSelected} renderMode="PHOTO" />;
 }
 
 function Extruded3DItem({
@@ -573,6 +351,23 @@ export function PanelRealistic3DViewport({
         : mainLayout;
 
   const selectedSet = useMemo(() => new Set(selectedItemIds), [selectedItemIds]);
+
+  const missingPhotoCount3D = useMemo(() => {
+    const items = fullCabinetView
+      ? [...mainLayout.items, ...hmiLayout.items]
+      : activeLayout.items;
+    return items.filter(
+      (it) =>
+        it.type === "COMPONENT" &&
+        !resolveOfficialPartAsset({
+          partType: it.partType,
+          partName: it.partName || it.name,
+          specificModel: it.specificModel,
+          custom2dCadSvg: it.custom2dCadSvg,
+          customPhotoUrl: it.customPhotoUrl,
+        }).hasPhoto
+    ).length;
+  }, [fullCabinetView, mainLayout.items, hmiLayout.items, activeLayout.items]);
 
   const [dragCamera, setDragCamera] = useState<{
     kind: "ORBIT" | "PAN";
@@ -908,6 +703,16 @@ export function PanelRealistic3DViewport({
               <Eye className="w-3 h-3" />
               <span>X-Ray</span>
             </button>
+          </div>
+        )}
+
+        {missingPhotoCount3D > 0 && (
+          <div
+            className="bg-amber-950/90 border border-amber-500/60 px-2.5 py-1 rounded-xl flex items-center gap-1.5 text-[11px] font-bold text-amber-200 shadow-lg backdrop-blur-xs"
+            title="Sebagian komponen di tampilan 3D ini belum memiliki foto produk resmi (ditampilkan dengan kotak ISO monokrom). Buka tab Audit Aset Resmi atau export PDF untuk daftar lengkap."
+          >
+            <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+            <span>{missingPhotoCount3D} Part 3D Belum Ada Foto Resmi</span>
           </div>
         )}
       </div>

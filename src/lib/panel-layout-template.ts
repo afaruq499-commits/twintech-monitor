@@ -48,6 +48,9 @@ export interface PanelLayoutItem {
   rotation?: 0 | 90 | 180 | 270;
   tagLabel?: string;
   profileSize?: string;
+  custom2dCadSvg?: string;
+  customPhotoUrl?: string;
+  customSourceNote?: string;
 }
 
 export interface PanelEnclosure {

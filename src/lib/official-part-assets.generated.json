@@ -1,0 +1,727 @@
+[
+  {
+    "id": "mitsubishi-fx5u-32mr",
+    "brand": "Mitsubishi",
+    "displayName": "PLC Compact MELSEC iQ-F (FX5U / FX5UC / FX5UJ)",
+    "matchRegexes": [
+      "fx5u-",
+      "fx5uc-",
+      "fx5uj-",
+      "fx3[ug]-"
+    ],
+    "frontImagePath": "/cad-assets/photos/mitsubishi-fx5u-32mr.png",
+    "cad2dPath": null,
+    "sourceUrl": "https://www.mitsubishielectric.com/fa/products/cnt/plcf/items/img/thumbnail_iqf_cpu.png",
+    "cadSourceUrl": null,
+    "dimensionsMm": {
+      "w": 150,
+      "h": 90,
+      "d": 83
+    }
+  },
+  {
+    "id": "mitsubishi-fx5-io",
+    "brand": "Mitsubishi",
+    "displayName": "Extension I/O Module MELSEC iQ-F (FX5-16 / FX5-32 / FX5-8E)",
+    "matchRegexes": [
+      "fx5-\\d+(?:ex|ey|er|et)",
+      "fx5-16",
+      "fx5-32"
+    ],
+    "frontImagePath": "/cad-assets/photos/mitsubishi-fx5-io.png",
+    "cad2dPath": null,
+    "sourceUrl": "https://www.mitsubishielectric.com/fa/products/cnt/plcf/items/img/thumbnail_iqf_io.png",
+    "cadSourceUrl": null,
+    "dimensionsMm": {
+      "w": 40,
+      "h": 90,
+      "d": 83
+    }
+  },
+  {
+    "id": "mitsubishi-fx5-analog",
+    "brand": "Mitsubishi",
+    "displayName": "Analog & Positioning Module MELSEC iQ-F (FX5-4AD / FX5-4DA)",
+    "matchRegexes": [
+      "fx5-\\d+(?:ad|da)",
+      "fx5-4ad",
+      "fx5-4da",
+      "fx5-20pg",
+      "fx5-40ssc"
+    ],
+    "frontImagePath": "/cad-assets/photos/mitsubishi-fx5-analog.png",
+    "cad2dPath": null,
+    "sourceUrl": "https://www.mitsubishielectric.com/fa/products/cnt/plcf/items/img/thumbnail_iqf_analog.png",
+    "cadSourceUrl": null,
+    "dimensionsMm": {
+      "w": 40,
+      "h": 90,
+      "d": 83
+    }
+  },
+  {
+    "id": "mitsubishi-iqr-cpu",
+    "brand": "Mitsubishi",
+    "displayName": "CPU Module MELSEC iQ-R (R00–R120CPU / ENCPU)",
+    "matchRegexes": [
+      "\\br(00|01|02|04|08|16|32|120)(en)?cpu\\b",
+      "r08sfcpu"
+    ],
+    "frontImagePath": "/cad-assets/photos/mitsubishi-iqr-cpu.jpg",
+    "cad2dPath": null,
+    "sourceUrl": "https://www.mitsubishielectric.com/fa/products/cnt/plcr/items/img/thumbnail-cpu.jpg",
+    "cadSourceUrl": null,
+    "dimensionsMm": {
+      "w": 27.8,
+      "h": 106,
+      "d": 110
+    }
+  },
+  {
+    "id": "mitsubishi-r35b",
+    "brand": "Mitsubishi",
+    "displayName": "Main Base Rack MELSEC iQ-R (R33B / R35B / R38B / R312B / R65B)",
+    "matchRegexes": [
+      "\\br3[358]b\\b",
+      "\\br31[02]b\\b",
+      "\\br6[58]b\\b",
+      "\\br612b\\b"
+    ],
+    "frontImagePath": "/cad-assets/photos/mitsubishi-r35b.jpg",
+    "cad2dPath": null,
+    "sourceUrl": "https://www.mitsubishielectric.com/fa/products/cnt/plcr/items/img/thumbnail-base.jpg",
+    "cadSourceUrl": null,
+    "dimensionsMm": {
+      "w": 245,
+      "h": 101,
+      "d": 32.5
+    }
+  },
+  {
+    "id": "mitsubishi-r61p",
+    "brand": "Mitsubishi",
+    "displayName": "Power Supply Module MELSEC iQ-R (R61P / R62P / R63P / R64P)",
+    "matchRegexes": [
+      "\\br6[1234]p\\b",
+      "\\br61p-s1\\b"
+    ],
+    "frontImagePath": "/cad-assets/photos/mitsubishi-r61p.jpg",
+    "cad2dPath": null,
+    "sourceUrl": "https://www.mitsubishielectric.com/fa/products/cnt/plcr/items/img/thumbnail-power_supply.jpg",
+    "cadSourceUrl": null,
+    "dimensionsMm": {
+      "w": 27.8,
+      "h": 106,
+      "d": 110
+    }
+  },
+  {
+    "id": "mitsubishi-iqr-io",
+    "brand": "Mitsubishi",
+    "displayName": "I/O / Analog / Network Module MELSEC iQ-R (RX / RY / RJ / RD / R60)",
+    "matchRegexes": [
+      "\\brx[14][012]",
+      "\\brh42",
+      "\\brg60\\b",
+      "\\bry[14][0128]",
+      "\\brj61bt11\\b",
+      "\\brj71",
+      "\\br60ad",
+      "\\br60da",
+      "\\br60tcrt",
+      "\\brd62",
+      "\\brd7[578]"
+    ],
+    "frontImagePath": "/cad-assets/photos/mitsubishi-iqr-io.jpg",
+    "cad2dPath": null,
+    "sourceUrl": "https://www.mitsubishielectric.com/fa/products/cnt/plcr/items/img/thumbnail-io.jpg",
+    "cadSourceUrl": null,
+    "dimensionsMm": {
+      "w": 27.8,
+      "h": 106,
+      "d": 110
+    }
+  },
+  {
+    "id": "mitsubishi-q-series",
+    "brand": "Mitsubishi",
+    "displayName": "PLC Series MELSEC-Q (Q03/04/06UDVCPU / Base / I/O)",
+    "matchRegexes": [
+      "\\bq0[0-9]ud",
+      "\\bq[0-9]{2}ud",
+      "\\bq3[58]b\\b",
+      "\\bq6[123]p\\b"
+    ],
+    "frontImagePath": "/cad-assets/photos/mitsubishi-q-series.jpg",
+    "cad2dPath": null,
+    "sourceUrl": "https://www.mitsubishielectric.com/fa/products/cnt/plcq/items/img/thumbnail-cpu.jpg",
+    "cadSourceUrl": null,
+    "dimensionsMm": {
+      "w": 27.4,
+      "h": 98,
+      "d": 89.3
+    }
+  },
+  {
+    "id": "mitsubishi-gs2107-wtbd",
+    "brand": "Mitsubishi",
+    "displayName": "HMI 7-Inch / 10-Inch GOT Simple (GS2107-WTBD / GS2110-WTBD)",
+    "matchRegexes": [
+      "gs2107",
+      "gs2110",
+      "g2110"
+    ],
+    "frontImagePath": "/cad-assets/photos/mitsubishi-gs2107-wtbd.jpg",
+    "cad2dPath": null,
+    "sourceUrl": "https://www.mitsubishielectric.com/fa/products/hmi/got/items/got_simple/img/products_thumbnail_got_gotsimple_gs21-n.jpg",
+    "cadSourceUrl": null,
+    "dimensionsMm": {
+      "w": 206,
+      "h": 155,
+      "d": 50
+    }
+  },
+  {
+    "id": "mitsubishi-gt27",
+    "brand": "Mitsubishi",
+    "displayName": "HMI GOT2000 GT27 Series (GT2708 / GT2710 / GT2712)",
+    "matchRegexes": [
+      "gt27\\d{2}"
+    ],
+    "frontImagePath": "/cad-assets/photos/mitsubishi-gt27.jpg",
+    "cad2dPath": null,
+    "sourceUrl": "https://www.mitsubishielectric.com/fa/products/hmi/got/items/got2000/img/products_thumbnail_got_got2000_gt27.jpg",
+    "cadSourceUrl": null,
+    "dimensionsMm": {
+      "w": 272,
+      "h": 214,
+      "d": 56
+    }
+  },
+  {
+    "id": "mitsubishi-gt25",
+    "brand": "Mitsubishi",
+    "displayName": "HMI GOT2000 GT25 Series (GT2508 / GT2510)",
+    "matchRegexes": [
+      "gt25\\d{2}"
+    ],
+    "frontImagePath": "/cad-assets/photos/mitsubishi-gt25.jpg",
+    "cad2dPath": null,
+    "sourceUrl": "https://www.mitsubishielectric.com/fa/products/hmi/got/items/got2000/img/products_thumbnail_got_got2000_gt25.jpg",
+    "cadSourceUrl": null,
+    "dimensionsMm": {
+      "w": 241,
+      "h": 194,
+      "d": 52
+    }
+  },
+  {
+    "id": "mitsubishi-gt21-gt23",
+    "brand": "Mitsubishi",
+    "displayName": "HMI GOT2000 Compact (GT2107 / GT2104 / GT2308 / GT2310)",
+    "matchRegexes": [
+      "gt21\\d{2}",
+      "gt23\\d{2}"
+    ],
+    "frontImagePath": "/cad-assets/photos/mitsubishi-gt21-gt23.jpg",
+    "cad2dPath": null,
+    "sourceUrl": "https://www.mitsubishielectric.com/fa/products/hmi/got/items/got2000/img/products_thumbnail_got_got2000_gt21.jpg",
+    "cadSourceUrl": null,
+    "dimensionsMm": {
+      "w": 206,
+      "h": 155,
+      "d": 48
+    }
+  },
+  {
+    "id": "mitsubishi-servo-mrj4",
+    "brand": "Mitsubishi",
+    "displayName": "AC Servo Amplifier MELSERVO (MR-J4 / MR-JE / MR-J5 / MR-JET)",
+    "matchRegexes": [
+      "mr-j4-",
+      "mr-je-",
+      "mr-j5-",
+      "mr-jet-"
+    ],
+    "frontImagePath": "/cad-assets/photos/mitsubishi-servo-mrj4.jpg",
+    "cad2dPath": null,
+    "sourceUrl": "https://www.mitsubishielectric.com/fa/products/drv/servo/img/products_thumbnail_mr_j4.jpg",
+    "cadSourceUrl": null,
+    "dimensionsMm": {
+      "w": 40,
+      "h": 168,
+      "d": 135
+    }
+  },
+  {
+    "id": "mitsubishi-inverter-fre",
+    "brand": "Mitsubishi",
+    "displayName": "Inverter FREQROL (FR-E800 / FR-E700 / FR-D700 / FR-A800)",
+    "matchRegexes": [
+      "fr-e[78]\\d{2}",
+      "fr-d[78]\\d{2}",
+      "fr-a[78]\\d{2}",
+      "fr-f[78]\\d{2}"
+    ],
+    "frontImagePath": "/cad-assets/photos/mitsubishi-inverter-fre.jpg",
+    "cad2dPath": null,
+    "sourceUrl": "https://www.mitsubishielectric.com/fa/products/drv/inv/img/thumbnail_e800.jpg",
+    "cadSourceUrl": null,
+    "dimensionsMm": {
+      "w": 68,
+      "h": 128,
+      "d": 142.5
+    }
+  },
+  {
+    "id": "schneider-ezc100b3040",
+    "brand": "Schneider",
+    "displayName": "MCCB EasyPact EZC100B / CVS / NSX 3P",
+    "matchRegexes": [
+      "ezc100",
+      "ezc250",
+      "cvs100",
+      "nsx100"
+    ],
+    "frontImagePath": "/cad-assets/photos/schneider-ezc100b3040.png",
+    "cad2dPath": null,
+    "sourceUrl": "https://download.se.com/files?p_Doc_Ref=EZC100B3060_Image",
+    "cadSourceUrl": null,
+    "dimensionsMm": {
+      "w": 75,
+      "h": 130,
+      "d": 60
+    }
+  },
+  {
+    "id": "schneider-a9f74206",
+    "brand": "Schneider",
+    "displayName": "MCB Acti9 iC60N / iK60N / Domae (A9F74204 / A9F74206 / A9F74216)",
+    "matchRegexes": [
+      "a9f74[1234]",
+      "a9k24",
+      "\\bic60n\\b",
+      "\\bik60n\\b"
+    ],
+    "frontImagePath": "/cad-assets/photos/schneider-a9f74206.png",
+    "cad2dPath": null,
+    "sourceUrl": "https://download.se.com/files?p_Doc_Ref=A9F74206_Image",
+    "cadSourceUrl": null,
+    "dimensionsMm": {
+      "w": 36,
+      "h": 85,
+      "d": 78.5
+    }
+  },
+  {
+    "id": "schneider-lc1d12",
+    "brand": "Schneider",
+    "displayName": "Magnetic Contactor TeSys D / E (LC1D09–LC1D32)",
+    "matchRegexes": [
+      "lc1d\\d+",
+      "lc1e\\d+"
+    ],
+    "frontImagePath": "/cad-assets/photos/schneider-lc1d12.png",
+    "cad2dPath": null,
+    "sourceUrl": "https://download.se.com/files?p_Doc_Ref=LC1D12M7_Image",
+    "cadSourceUrl": null,
+    "dimensionsMm": {
+      "w": 45,
+      "h": 77,
+      "d": 86
+    }
+  },
+  {
+    "id": "schneider-lrd14",
+    "brand": "Schneider",
+    "displayName": "Thermal Overload Relay TeSys LRD (LRD08–LRD32)",
+    "matchRegexes": [
+      "\\blrd\\d+",
+      "\\blre\\d+"
+    ],
+    "frontImagePath": "/cad-assets/photos/schneider-lrd14.png",
+    "cad2dPath": null,
+    "sourceUrl": "https://download.se.com/files?p_Doc_Ref=LRD14_IoP-Default",
+    "cadSourceUrl": null,
+    "dimensionsMm": {
+      "w": 45,
+      "h": 66,
+      "d": 70
+    }
+  },
+  {
+    "id": "schneider-xb2bd-stay",
+    "brand": "Schneider",
+    "displayName": "Selector Switch Stay-Put Harmony XB2 (XB2BD21C / XB2BD25C / XB2BD33C)",
+    "matchRegexes": [
+      "xb[245]bd[23]\\d",
+      "xb[245]bj\\d"
+    ],
+    "frontImagePath": "/cad-assets/photos/schneider-xb2bd-stay.png",
+    "cad2dPath": null,
+    "sourceUrl": "https://download.se.com/files?p_Doc_Ref=XB2BD25C_Top_2022",
+    "cadSourceUrl": null,
+    "dimensionsMm": {
+      "w": 30,
+      "h": 42,
+      "d": 52
+    }
+  },
+  {
+    "id": "schneider-xb2bd-spring",
+    "brand": "Schneider",
+    "displayName": "Selector Switch Spring Return Harmony XB2 (XB2BD41C / XB2BD45C / XB2BD53C)",
+    "matchRegexes": [
+      "xb[245]bd[45]\\d"
+    ],
+    "frontImagePath": "/cad-assets/photos/schneider-xb2bd-spring.png",
+    "cad2dPath": null,
+    "sourceUrl": "https://download.se.com/files?p_Doc_Ref=XB2B-XA2B_CP22064",
+    "cadSourceUrl": null,
+    "dimensionsMm": {
+      "w": 30,
+      "h": 42,
+      "d": 52
+    }
+  },
+  {
+    "id": "schneider-xb2bg-key",
+    "brand": "Schneider",
+    "displayName": "Key Selector Switch Harmony XB2BG (XB2BG21C/41C/61C)",
+    "matchRegexes": [
+      "xb[245]bg\\d+"
+    ],
+    "frontImagePath": "/cad-assets/photos/schneider-xb2bg-key.png",
+    "cad2dPath": null,
+    "sourceUrl": "https://download.se.com/files?p_Doc_Ref=XB2BG21C_Top_2022",
+    "cadSourceUrl": null,
+    "dimensionsMm": {
+      "w": 30,
+      "h": 42,
+      "d": 56
+    }
+  },
+  {
+    "id": "schneider-xb2ba-pb",
+    "brand": "Schneider",
+    "displayName": "Push Button Harmony XB2BA (XB2BA21C / XB2BA31C / XB2BA42C)",
+    "matchRegexes": [
+      "xb[245]ba\\d+",
+      "xb[245]ea\\d+"
+    ],
+    "frontImagePath": "/cad-assets/photos/schneider-xb2ba-pb.png",
+    "cad2dPath": null,
+    "sourceUrl": "https://download.se.com/files?p_Doc_Ref=XB2BA31C_Top_2022",
+    "cadSourceUrl": null,
+    "dimensionsMm": {
+      "w": 30,
+      "h": 40,
+      "d": 52
+    }
+  },
+  {
+    "id": "schneider-xb2bw-pb-illum",
+    "brand": "Schneider",
+    "displayName": "Illuminated Push Button & Pilot Lamp Harmony XB2 (XB2BW33B1C / XB2BV)",
+    "matchRegexes": [
+      "xb[245]bw\\d+",
+      "xb[245]bv[a-z0-9]+"
+    ],
+    "frontImagePath": "/cad-assets/photos/schneider-xb2bw-pb-illum.png",
+    "cad2dPath": null,
+    "sourceUrl": "https://download.se.com/files?p_Doc_Ref=XB2BW33B1C_Top_2022",
+    "cadSourceUrl": null,
+    "dimensionsMm": {
+      "w": 30,
+      "h": 40,
+      "d": 55
+    }
+  },
+  {
+    "id": "schneider-xb2bs-estop",
+    "brand": "Schneider",
+    "displayName": "Emergency Stop Ø40 Harmony XB2BS / XB2BT (XB2BS542C)",
+    "matchRegexes": [
+      "xb[245]bs\\d+",
+      "xb[245]bt\\d+"
+    ],
+    "frontImagePath": "/cad-assets/photos/schneider-xb2bs-estop.png",
+    "cad2dPath": null,
+    "sourceUrl": "https://download.se.com/files?p_Doc_Ref=XB2BS542C_Top_2022",
+    "cadSourceUrl": null,
+    "dimensionsMm": {
+      "w": 40,
+      "h": 40,
+      "d": 65
+    }
+  },
+  {
+    "id": "omron-s8vk-c",
+    "brand": "Omron",
+    "displayName": "Power Supply DIN Rail Omron S8VK-C / S8VK-G (120W–240W)",
+    "matchRegexes": [
+      "s8vk-[cg]"
+    ],
+    "frontImagePath": "/cad-assets/photos/omron-s8vk-c.jpg",
+    "cad2dPath": null,
+    "sourceUrl": "https://www.omron.co.id/Images/l_3201-20-172620-198x198.jpg",
+    "cadSourceUrl": null,
+    "dimensionsMm": {
+      "w": 60,
+      "h": 125,
+      "d": 140
+    }
+  },
+  {
+    "id": "omron-my-relay",
+    "brand": "Omron",
+    "displayName": "Miniature Power Relay Omron MY2N / MY4N & Socket PYF",
+    "matchRegexes": [
+      "\\bmy[24]n",
+      "\\bpyf0?8a\\b"
+    ],
+    "frontImagePath": "/cad-assets/photos/omron-my-relay.jpg",
+    "cad2dPath": null,
+    "sourceUrl": "https://www.omron.co.id/Images/l_948-20-118986-198x198.jpg",
+    "cadSourceUrl": null,
+    "dimensionsMm": {
+      "w": 22,
+      "h": 72,
+      "d": 62
+    }
+  },
+  {
+    "id": "omron-g9sa",
+    "brand": "Omron",
+    "displayName": "Safety Relay Unit Omron G9SA-301 / G9SA-501 / G9SA-TH301",
+    "matchRegexes": [
+      "g9sa"
+    ],
+    "frontImagePath": "/cad-assets/photos/omron-g9sa.jpg",
+    "cad2dPath": null,
+    "sourceUrl": "https://www.omron.co.id/Images/l_389-20-118883-198x198.jpg",
+    "cadSourceUrl": null,
+    "dimensionsMm": {
+      "w": 45,
+      "h": 95,
+      "d": 96
+    }
+  },
+  {
+    "id": "omron-g2r",
+    "brand": "Omron",
+    "displayName": "Slim Relay Omron G2R-2-S / Socket P2RF-08-E",
+    "matchRegexes": [
+      "g2r-2",
+      "p2rf-08"
+    ],
+    "frontImagePath": "/cad-assets/photos/omron-g2r.jpg",
+    "cad2dPath": null,
+    "sourceUrl": "https://www.omron.co.id/Images/l_811-20-136826-198x198.jpg",
+    "cadSourceUrl": null,
+    "dimensionsMm": {
+      "w": 16,
+      "h": 79,
+      "d": 64
+    }
+  },
+  {
+    "id": "idec-yw1b-pb",
+    "brand": "IDEC",
+    "displayName": "Push Button Flush IDEC YW1B-M (Black/Green/Yellow/Red)",
+    "matchRegexes": [
+      "yw1b-m\\d",
+      "yw1b-a1e"
+    ],
+    "frontImagePath": "/cad-assets/photos/idec-yw1b-pb.jpg",
+    "cad2dPath": null,
+    "sourceUrl": "https://apem.asset.akeneo.cloud/idec_product_images/media/YW1BM1E11B_listing_image.jpg",
+    "cadSourceUrl": null,
+    "dimensionsMm": {
+      "w": 30,
+      "h": 41.4,
+      "d": 54
+    }
+  },
+  {
+    "id": "idec-yw1b-estop",
+    "brand": "IDEC",
+    "displayName": "Emergency Stop Ø40 IDEC YW1B-V4 / XN4E",
+    "matchRegexes": [
+      "yw1b-v4",
+      "yw1l-v4",
+      "xn4e"
+    ],
+    "frontImagePath": "/cad-assets/photos/idec-yw1b-estop.jpg",
+    "cad2dPath": null,
+    "sourceUrl": "https://apem.asset.akeneo.cloud/idec_product_images/media/YW1BA4E01B_listing_image.jpg",
+    "cadSourceUrl": null,
+    "dimensionsMm": {
+      "w": 40,
+      "h": 40,
+      "d": 65
+    }
+  },
+  {
+    "id": "idec-yw-series",
+    "brand": "IDEC",
+    "displayName": "IDEC YW Series Switch / Illuminated Pushbutton / Pilot",
+    "matchRegexes": [
+      "yw1[slkp]-",
+      "hw1b-"
+    ],
+    "frontImagePath": "/cad-assets/photos/idec-yw-series.jpg",
+    "cad2dPath": null,
+    "sourceUrl": "https://apem.asset.akeneo.cloud/idec_product_images/media/YW1S2E11_listing_image.jpg",
+    "cadSourceUrl": null,
+    "dimensionsMm": {
+      "w": 30,
+      "h": 41.4,
+      "d": 54
+    }
+  },
+  {
+    "id": "idec-ru4s",
+    "brand": "IDEC",
+    "displayName": "Industrial Relay 14-Pin IDEC RU4S & Socket SU4S",
+    "matchRegexes": [
+      "ru4s",
+      "su4s"
+    ],
+    "frontImagePath": "/cad-assets/photos/idec-ru4s.jpg",
+    "cad2dPath": null,
+    "sourceUrl": "https://apem.asset.akeneo.cloud/idec_product_images/media/RU4SCA200_listing_image.jpg",
+    "cadSourceUrl": null,
+    "dimensionsMm": {
+      "w": 28,
+      "h": 72,
+      "d": 66
+    }
+  },
+  {
+    "id": "idec-ps5r",
+    "brand": "IDEC",
+    "displayName": "Power Supply DIN Rail IDEC PS5R-V Series",
+    "matchRegexes": [
+      "ps5r-"
+    ],
+    "frontImagePath": "/cad-assets/photos/idec-ps5r.jpg",
+    "cad2dPath": null,
+    "sourceUrl": "https://apem.asset.akeneo.cloud/idec_product_images/media/PS5RVB24_listing_image.jpg",
+    "cadSourceUrl": null,
+    "dimensionsMm": {
+      "w": 36,
+      "h": 95,
+      "d": 108
+    }
+  },
+  {
+    "id": "moxa-eds205a",
+    "brand": "Moxa",
+    "displayName": "Industrial Ethernet Switch 5-Port Moxa EDS-205A Series",
+    "matchRegexes": [
+      "eds-?205a",
+      "eds-?205\\b"
+    ],
+    "frontImagePath": "/cad-assets/photos/moxa-eds205a.jpg",
+    "cad2dPath": null,
+    "sourceUrl": "https://cdn-cms-frontdoor-dfc8ebanh6bkb3hs.a02.azurefd.net/en/getattachment/Products/INDUSTRIAL-NETWORK-INFRASTRUCTURE/Ethernet-Switches/Unmanaged-Switches/EDS-205A-Series/moxa-eds-205a-series-image-1-(1).jpg",
+    "cadSourceUrl": null,
+    "dimensionsMm": {
+      "w": 30,
+      "h": 115,
+      "d": 70
+    }
+  },
+  {
+    "id": "moxa-eds208a",
+    "brand": "Moxa",
+    "displayName": "Industrial Ethernet Switch 8-Port Moxa EDS-208A Series",
+    "matchRegexes": [
+      "eds-?208a",
+      "eds-?208\\b",
+      "eds-?g208"
+    ],
+    "frontImagePath": "/cad-assets/photos/moxa-eds208a.jpg",
+    "cad2dPath": null,
+    "sourceUrl": "https://cdn-cms-frontdoor-dfc8ebanh6bkb3hs.a02.azurefd.net/en/getattachment/Products/INDUSTRIAL-NETWORK-INFRASTRUCTURE/Ethernet-Switches/Unmanaged-Switches/EDS-208A-Series/moxa-eds-208a-series-image-1-(1).jpg",
+    "cadSourceUrl": null,
+    "dimensionsMm": {
+      "w": 50,
+      "h": 115,
+      "d": 70
+    }
+  },
+  {
+    "id": "tdk-rten5020d",
+    "brand": "TDK",
+    "displayName": "3-Phase Noise Filter TDK RTEN-5020D",
+    "matchRegexes": [
+      "rten-?5020d",
+      "rten-?5030d"
+    ],
+    "frontImagePath": "/cad-assets/photos/tdk-rten5020d.png",
+    "cad2dPath": "/cad-assets/cad2d/tdk-rten5020d.svg",
+    "sourceUrl": "https://product.tdk.com/en/search/emc/emc/power-line/info?part_no=RTEN-5020D",
+    "cadSourceUrl": "https://product.tdk.com/system/files/dam/doc/product/emc/emc/power-line/2doutline_dxf/rten-5020-5030-d_out_dxf.zip",
+    "dimensionsMm": {
+      "w": 94,
+      "h": 145,
+      "d": 52
+    }
+  },
+  {
+    "id": "tdk-rsen-rsal",
+    "brand": "TDK-Lambda",
+    "displayName": "1-Phase Noise Filter TDK RSEN-2006 / RSAL-2006 / RSHN-2010",
+    "matchRegexes": [
+      "rsen-?20\\d{2}",
+      "rsal-?2006",
+      "rshn-?2010"
+    ],
+    "frontImagePath": "/cad-assets/photos/tdk-rsen-rsal.png",
+    "cad2dPath": "/cad-assets/cad2d/tdk-rsen-rsal.svg",
+    "sourceUrl": "https://product.tdk.com/en/search/emc/emc/power-line/info?part_no=RSAL-2006",
+    "cadSourceUrl": "https://product.tdk.com/system/files/dam/doc/product/emc/emc/power-line/2doutline_dxf/rsen-2003-2030_out_dxf.zip",
+    "dimensionsMm": {
+      "w": 50,
+      "h": 72,
+      "d": 35
+    }
+  },
+  {
+    "id": "patlite-lr6",
+    "brand": "Patlite",
+    "displayName": "Signal Tower Lamp Ø60mm Patlite LR6 Series",
+    "matchRegexes": [
+      "lr6-"
+    ],
+    "frontImagePath": "/cad-assets/photos/patlite-lr6.png",
+    "cad2dPath": null,
+    "sourceUrl": "https://www.patlite.com/product/detail0000000741.html",
+    "cadSourceUrl": null,
+    "dimensionsMm": {
+      "w": 60,
+      "h": 60,
+      "d": 280
+    }
+  },
+  {
+    "id": "banner-otbvn6",
+    "brand": "Banner Eng.",
+    "displayName": "Optical Touch Button Banner OTBVN6",
+    "matchRegexes": [
+      "otbvn6",
+      "\\botb[a-z0-9]+"
+    ],
+    "frontImagePath": "/cad-assets/photos/banner-otbvn6.jpg",
+    "cad2dPath": null,
+    "sourceUrl": "https://api2d.bannerengineering.com/part/loadimageforpart?apikey=banneraem2927&pn=32287",
+    "cadSourceUrl": null,
+    "dimensionsMm": {
+      "w": 66,
+      "h": 89,
+      "d": 48
+    }
+  }
+]
