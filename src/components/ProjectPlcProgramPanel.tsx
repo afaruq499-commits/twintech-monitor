@@ -1,18 +1,16 @@
 "use client";
 
 import { useState, useRef } from "react";
+import Link from "next/link";
 import {
   Download,
+  ExternalLink,
   Trash2,
   Upload,
   CheckCircle2,
   Cpu,
   FileCode2,
   HardDriveDownload,
-  Server,
-  Layers,
-  Sparkles,
-  Archive,
 } from "lucide-react";
 
 interface ProjectPlcProgramPanelProps {
@@ -351,7 +349,30 @@ export function ProjectPlcProgramPanel({
       </div>
 
       {/* Konten Area */}
-      <div className="p-5">
+      <div className="p-5 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-2xl bg-indigo-50/70 border border-indigo-200">
+          <div className="flex items-center gap-2.5">
+            <div className="p-2 rounded-xl bg-indigo-600 text-white shrink-0">
+              <FileCode2 className="w-4 h-4" />
+            </div>
+            <div>
+              <div className="font-extrabold text-xs text-slate-900">
+                Butuh Function Block (FB) Template Siap Import?
+              </div>
+              <p className="text-[11px] text-slate-600">
+                Download FB Servo Driver Misumi, Oriental AZ, Silinder, &amp; Safety dari Library Program tim.
+              </p>
+            </div>
+          </div>
+          <Link
+            href="/program-library"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-indigo-600 hover:text-white border border-indigo-300 text-indigo-700 text-xs font-bold transition shrink-0"
+          >
+            <span>Buka Library FB</span>
+            <ExternalLink className="w-3.5 h-3.5" />
+          </Link>
+        </div>
+
         {!fileUrl ? (
           <div
             onClick={() => fileInputRef.current?.click()}

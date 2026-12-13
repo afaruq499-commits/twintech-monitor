@@ -12,6 +12,13 @@ interface RouteParams {
   params: Promise<{ id: string }>;
 }
 
+function isReservedNonFlowchartJson(raw: string): boolean {
+  return (
+    raw.includes('"schemaKind":"twintech-wiring-v1"') ||
+    raw.includes('"schemaKind":"twintech-program-lib-v1"')
+  );
+}
+
 /**
  * GET /api/flowchart/diagrams/[id]
  * Mengambil satu diagram lengkap beserta nodes, edges, dan viewport
@@ -26,7 +33,7 @@ export async function GET(_request: Request, { params }: RouteParams) {
       });
     });
 
-    if (!diagram || diagram.dataJson.includes('"schemaKind":"twintech-wiring-v1"')) {
+    if (!diagram || isReservedNonFlowchartJson(diagram.dataJson)) {
       return NextResponse.json(
         { success: false, error: "Diagram tidak ditemukan." },
         { status: 404 }
@@ -94,7 +101,7 @@ export async function PUT(request: Request, { params }: RouteParams) {
       });
     });
 
-    if (!existing || existing.dataJson.includes('"schemaKind":"twintech-wiring-v1"')) {
+    if (!existing || isReservedNonFlowchartJson(existing.dataJson)) {
       return NextResponse.json(
         { success: false, error: "Diagram tidak ditemukan." },
         { status: 404 }
@@ -164,7 +171,7 @@ export async function DELETE(_request: Request, { params }: RouteParams) {
       });
     });
 
-    if (!existing || existing.dataJson.includes('"schemaKind":"twintech-wiring-v1"')) {
+    if (!existing || isReservedNonFlowchartJson(existing.dataJson)) {
       return NextResponse.json(
         { success: false, error: "Diagram tidak ditemukan." },
         { status: 404 }
@@ -220,7 +227,7 @@ export async function POST(request: Request, { params }: RouteParams) {
           select: { id: true, dataJson: true },
         });
       });
-      if (!existingRename || existingRename.dataJson.includes('"schemaKind":"twintech-wiring-v1"')) {
+      if (!existingRename || isReservedNonFlowchartJson(existingRename.dataJson)) {
         return NextResponse.json(
           { success: false, error: "Diagram tidak ditemukan." },
           { status: 404 }
@@ -244,7 +251,7 @@ export async function POST(request: Request, { params }: RouteParams) {
       });
     });
 
-    if (!source || source.dataJson.includes('"schemaKind":"twintech-wiring-v1"')) {
+    if (!source || isReservedNonFlowchartJson(source.dataJson)) {
       return NextResponse.json(
         { success: false, error: "Diagram sumber tidak ditemukan." },
         { status: 404 }
