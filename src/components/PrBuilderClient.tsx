@@ -48,12 +48,9 @@ import { buildPrSubmissionItems } from "@/lib/pr-mandatory";
 import { ELECTRICAL_CHECKLIST_CATEGORIES } from "@/lib/electrical-checklist";
 import {
   PartThumbnail,
-  SelectorSwitchPositionBadge,
+  SwitchActionBadge,
 } from "@/components/PartThumbnail";
-import {
-  applySelectorPositionToFields,
-  detectSelectorSwitchInfo,
-} from "@/lib/part-visual-classifier";
+import { detectSwitchActionSpec } from "@/lib/part-visual-classifier";
 
 interface ProjectSummaryOption {
   id: string;
@@ -1477,7 +1474,7 @@ export function PrBuilderClient({
                     const matchKey = `${p.partType.trim().toLowerCase()}||${p.partName.trim().toLowerCase()}`;
                     const alreadyQty = qtyInPrByKey.get(matchKey) ?? 0;
                     const inputQty = pdfPresetQtyMap[p.id] ?? p.defaultQty;
-                    const selectorInfo = detectSelectorSwitchInfo({
+                    const switchAction = detectSwitchActionSpec({
                       partType: p.partType,
                       partName: p.partName,
                       spesifikasi: p.catatanPr,
@@ -1505,8 +1502,8 @@ export function PrBuilderClient({
                               <span className="font-extrabold text-slate-900 text-sm">
                                 {p.partType}
                               </span>
-                              {selectorInfo && (
-                                <SelectorSwitchPositionBadge info={selectorInfo} compact />
+                              {switchAction && (
+                                <SwitchActionBadge info={switchAction} compact />
                               )}
                               {alreadyQty > 0 && (
                                 <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-extrabold">
@@ -1707,7 +1704,7 @@ export function PrBuilderClient({
                   const matchKey = `${prFields.partType.toLowerCase()}||${prFields.partName.toLowerCase()}||${(prFields.spesifikasi ?? "").toLowerCase()}`;
                   const alreadyQty = qtyInPrByCatalogVariant.get(matchKey) ?? 0;
                   const inputQty = quickQtyMap[cat.id] ?? 1;
-                  const selectorInfo = detectSelectorSwitchInfo({
+                  const switchAction = detectSwitchActionSpec({
                     partType: prFields.partType,
                     partName: prFields.partName,
                     merek: prFields.merek,
@@ -1753,8 +1750,8 @@ export function PrBuilderClient({
                                 />
                               </span>
                             )}
-                            {selectorInfo && (
-                              <SelectorSwitchPositionBadge info={selectorInfo} />
+                            {switchAction && (
+                              <SwitchActionBadge info={switchAction} />
                             )}
                             {alreadyQty > 0 && (
                               <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-extrabold">
@@ -2139,7 +2136,7 @@ export function PrBuilderClient({
                                 );
                               });
 
-                              const selectorInfo = detectSelectorSwitchInfo({
+                              const switchAction = detectSwitchActionSpec({
                                 partType: row.partType,
                                 partName: row.partName,
                                 merek: row.supplier,
@@ -2240,21 +2237,10 @@ export function PrBuilderClient({
                                       placeholder="Ketik nama / jenis (mis. PLC, MCB, Push Button...)"
                                       className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600"
                                     />
-                                    {selectorInfo && (
-                                      <SelectorSwitchPositionBadge
-                                        info={selectorInfo}
-                                        onSelectVariant={(variant) => {
-                                          const updated = applySelectorPositionToFields(
-                                            {
-                                              partType: row.partType,
-                                              partName: row.partName,
-                                              catatanPr: row.catatanPr,
-                                            },
-                                            variant
-                                          );
-                                          updateRow(row.tempId, updated);
-                                        }}
-                                      />
+                                    {switchAction && (
+                                      <div className="mt-1">
+                                        <SwitchActionBadge info={switchAction} />
+                                      </div>
                                     )}
                                   </td>
 
@@ -2550,7 +2536,7 @@ export function PrBuilderClient({
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {filteredCatalogMaster.slice(0, masterLimit).map((item, idx) => {
-                  const selectorInfo = detectSelectorSwitchInfo({
+                  const switchAction = detectSwitchActionSpec({
                     partType: item.tipeModel,
                     partName: item.nama,
                     merek: item.merek,
@@ -2580,9 +2566,9 @@ export function PrBuilderClient({
                     </td>
                     <td className="p-3 font-bold text-slate-900 space-y-1">
                       <div>{item.nama}</div>
-                      {selectorInfo && (
+                      {switchAction && (
                         <div>
-                          <SelectorSwitchPositionBadge info={selectorInfo} compact />
+                          <SwitchActionBadge info={switchAction} compact />
                         </div>
                       )}
                     </td>
@@ -2693,16 +2679,16 @@ export function PrBuilderClient({
                     {catalogForm.nama || "Nama / Jenis Komponen"}
                   </div>
                   {(() => {
-                    const sel = detectSelectorSwitchInfo({
+                    const switchAction = detectSwitchActionSpec({
                       partType: catalogForm.tipeModel,
                       partName: catalogForm.nama,
                       merek: catalogForm.merek,
                       spesifikasi: catalogForm.spesifikasi,
                       kategori: catalogForm.kategori,
                     });
-                    return sel ? (
+                    return switchAction ? (
                       <div className="mt-1">
-                        <SelectorSwitchPositionBadge info={sel} compact />
+                        <SwitchActionBadge info={switchAction} />
                       </div>
                     ) : null;
                   })()}

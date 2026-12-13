@@ -1,5 +1,37 @@
 export type SelectorPositionVariant = "1_POSISI" | "2_POSISI" | "3_POSISI";
 
+export type SwitchDeviceCategory =
+  | "KEY_SWITCH"
+  | "SELECTOR_SWITCH"
+  | "PUSH_BUTTON"
+  | "EMERGENCY_STOP";
+
+export type SwitchActionMechanism =
+  | "SPRING_RETURN"
+  | "STAY_PUT"
+  | "MOMENTARY"
+  | "LATCHING"
+  | "TURN_RELEASE"
+  | "PULL_RELEASE"
+  | "KEY_RELEASE"
+  | "UNKNOWN";
+
+export interface SwitchActionSpec {
+  deviceCategory: SwitchDeviceCategory;
+  mechanism: SwitchActionMechanism;
+  isSpringOrMomentary: boolean | null;
+  shortBadge: string;
+  microStamp: string;
+  detailLabel: string;
+  contactSpec: string | null;
+  keyWithdrawal: string | null;
+  counterpartHint: string | null;
+  decodedFromModelCode: boolean;
+  hasTextConflict: boolean;
+  conflictMessage: string | null;
+  needsConfirmation: boolean;
+}
+
 export interface SelectorSwitchInfo {
   variant: SelectorPositionVariant;
   shortBadge: string;
@@ -78,6 +110,7 @@ export interface PartVisualSpec {
   badgeText: string;
   cutoutText: string | null;
   selectorInfo: SelectorSwitchInfo | null;
+  switchAction: SwitchActionSpec | null;
   buyingTips: string[];
 }
 
@@ -108,10 +141,1046 @@ const EXCLUDED_SWITCH_KEYWORDS = [
   "foot switch",
 ];
 
+const NON_SWITCH_ACCESSORY_KEYWORDS = [
+  "legend plate",
+  "nameplate",
+  "hnav",
+  "pilot lamp",
+  "pilot light",
+  "indicator lamp",
+  "indikator led",
+  "yw1p",
+  "dr22",
+  "ad16",
+  "ad22",
+  "buzzer",
+  "sirine",
+  "tower lamp",
+  "signal tower",
+];
+
+const SCHNEIDER_CONTACT_MAP: Record<string, string> = {
+  "1": "1NO",
+  "2": "1NC",
+  "3": "2NO",
+  "4": "2NC",
+  "5": "1NO + 1NC",
+  "6": "2NO + 2NC",
+};
+
+const IDEC_CONTACT_MAP: Record<string, string> = {
+  "10": "1NO",
+  "01": "1NC",
+  "11": "1NO + 1NC",
+  "20": "2NO",
+  "02": "2NC",
+  "22": "2NO + 2NC",
+};
+
+function extractTextContacts(text: string): string | null {
+  if (/2no\s*\+?\s*2nc/i.test(text)) return "2NO + 2NC";
+  if (/(1no\s*\+\s*1nc|\b1no\s+1nc\b|\b1no\/1nc\b)/i.test(text)) {
+    return "1NO + 1NC";
+  }
+  if (/\b2no\b/i.test(text)) return "2NO";
+  if (/\b2nc\b/i.test(text)) return "2NC";
+  if (/\b1no\b/i.test(text)) return "1NO";
+  if (/\b1nc\b/i.test(text)) return "1NC";
+  return null;
+}
+
+function buildSwitchActionResult(
+  partial: Omit<
+    SwitchActionSpec,
+    "hasTextConflict" | "conflictMessage" | "needsConfirmation"
+  > & { needsConfirmation?: boolean }
+): SwitchActionSpec {
+  return {
+    ...partial,
+    hasTextConflict: false,
+    conflictMessage: null,
+    needsConfirmation:
+      partial.needsConfirmation ?? partial.mechanism === "UNKNOWN",
+  };
+}
+
+function decodeSchneiderSelectorCode(text: string): SwitchActionSpec | null {
+  const m = text.match(
+    /\b(xb[2457]|xa2|zb[45]|lay5|np2|la38)[\s-]?(b[djg]|a[djg]|n[dg]|e[djg])(\d)(\d)?([a-z0-9]*)/i
+  );
+  if (!m) return null;
+
+  const prefixRaw = m[1].toUpperCase();
+  const headRaw = m[2].toUpperCase();
+  const opDigit = m[3];
+  const contactDigit = m[4] ?? "";
+  const rawSuffix = (m[5] ?? "").toUpperCase();
+  const headLower = headRaw.toLowerCase();
+  const isKey = headLower.endsWith("g");
+  const deviceCategory: SwitchDeviceCategory = isKey
+    ? "KEY_SWITCH"
+    : "SELECTOR_SWITCH";
+  const contactSpec = contactDigit
+    ? SCHNEIDER_CONTACT_MAP[contactDigit] ?? null
+    : null;
+  const normalizedSuffix =
+    rawSuffix.startsWith("C") || prefixRaw === "XB2"
+      ? rawSuffix.match(/^[A-Z]*/)?.[0] ?? ""
+      : "";
+
+  const makeCounterpart = (stayDigit: string) =>
+    `Butuh non-spring (Stay-Put)? Pakai ${prefixRaw}${headRaw}${stayDigit}${contactDigit}${normalizedSuffix}`;
+
+  if (isKey) {
+    switch (opDigit) {
+      case "2":
+        return buildSwitchActionResult({
+          deviceCategory,
+          mechanism: "STAY_PUT",
+          isSpringOrMomentary: false,
+          shortBadge: "KEY • STAY-PUT (Tidak Spring)",
+          microStamp: "STAY",
+          detailLabel:
+            "Key Switch Stay-Put — Tuas/kunci tetap di posisi (tidak balik otomatis)",
+          contactSpec,
+          keyWithdrawal: "Kunci cabut: Kiri saja",
+          counterpartHint: null,
+          decodedFromModelCode: true,
+        });
+      case "4":
+        return buildSwitchActionResult({
+          deviceCategory,
+          mechanism: "STAY_PUT",
+          isSpringOrMomentary: false,
+          shortBadge: "KEY • STAY-PUT (Tidak Spring)",
+          microStamp: "STAY",
+          detailLabel:
+            "Key Switch Stay-Put — Tuas/kunci tetap di posisi (tidak balik otomatis)",
+          contactSpec,
+          keyWithdrawal: "Kunci cabut: Kiri & Kanan (2 sisi)",
+          counterpartHint: null,
+          decodedFromModelCode: true,
+        });
+      case "6":
+        return buildSwitchActionResult({
+          deviceCategory,
+          mechanism: "SPRING_RETURN",
+          isSpringOrMomentary: true,
+          shortBadge: "KEY • SPRING RETURN (Kanan → Kiri)",
+          microStamp: "SPR",
+          detailLabel:
+            "Key Switch Spring Return — Otomatis balik dari kanan ke kiri saat dilepas",
+          contactSpec,
+          keyWithdrawal: "Kunci cabut: Kiri saja",
+          counterpartHint: `Butuh non-spring (Stay-Put)? Pakai ${prefixRaw}${headRaw}2${contactDigit}${normalizedSuffix} atau ${prefixRaw}${headRaw}4${contactDigit}${normalizedSuffix}`,
+          decodedFromModelCode: true,
+        });
+      case "3":
+        return buildSwitchActionResult({
+          deviceCategory,
+          mechanism: "STAY_PUT",
+          isSpringOrMomentary: false,
+          shortBadge: "KEY • STAY-PUT (Tidak Spring)",
+          microStamp: "STAY",
+          detailLabel:
+            "Key Switch Stay-Put — Mengunci di semua posisi (tidak spring)",
+          contactSpec,
+          keyWithdrawal: "Kunci cabut: Tengah saja",
+          counterpartHint: null,
+          decodedFromModelCode: true,
+        });
+      case "0":
+        return buildSwitchActionResult({
+          deviceCategory,
+          mechanism: "STAY_PUT",
+          isSpringOrMomentary: false,
+          shortBadge: "KEY • STAY-PUT (Tidak Spring)",
+          microStamp: "STAY",
+          detailLabel:
+            "Key Switch Stay-Put — Mengunci di semua posisi (tidak spring)",
+          contactSpec,
+          keyWithdrawal: "Kunci cabut: Semua posisi",
+          counterpartHint: null,
+          decodedFromModelCode: true,
+        });
+      case "5":
+      case "7":
+      case "8": {
+        const dirDesc =
+          opDigit === "7"
+            ? "Kiri → Tengah balik otomatis"
+            : opDigit === "8"
+              ? "Kanan → Tengah balik otomatis"
+              : "Kiri & Kanan → Tengah balik otomatis";
+        return buildSwitchActionResult({
+          deviceCategory,
+          mechanism: "SPRING_RETURN",
+          isSpringOrMomentary: true,
+          shortBadge: `KEY • SPRING RETURN (${opDigit === "5" ? "Ke Tengah" : dirDesc.replace(" balik otomatis", "")})`,
+          microStamp: "SPR",
+          detailLabel: `Key Switch Spring Return — ${dirDesc}`,
+          contactSpec,
+          keyWithdrawal: "Kunci cabut: Tengah saja",
+          counterpartHint: makeCounterpart("3"),
+          decodedFromModelCode: true,
+        });
+      }
+      default:
+        break;
+    }
+  }
+
+  // Selector switch (BD / AD / BJ / AJ / ND)
+  switch (opDigit) {
+    case "2":
+    case "3":
+      return buildSwitchActionResult({
+        deviceCategory: "SELECTOR_SWITCH",
+        mechanism: "STAY_PUT",
+        isSpringOrMomentary: false,
+        shortBadge: "STAY-PUT (Tidak Spring)",
+        microStamp: "STAY",
+        detailLabel:
+          "Selector Switch Stay-Put — Tuas tetap diam di posisi yang dipilih",
+        contactSpec,
+        keyWithdrawal: null,
+        counterpartHint: null,
+        decodedFromModelCode: true,
+      });
+    case "4":
+      return buildSwitchActionResult({
+        deviceCategory: "SELECTOR_SWITCH",
+        mechanism: "SPRING_RETURN",
+        isSpringOrMomentary: true,
+        shortBadge: "SPRING RETURN (Kanan → Kiri)",
+        microStamp: "SPR",
+        detailLabel:
+          "Selector Switch Spring Return — Otomatis balik dari kanan ke kiri saat dilepas",
+        contactSpec,
+        keyWithdrawal: null,
+        counterpartHint: makeCounterpart("2"),
+        decodedFromModelCode: true,
+      });
+    case "5":
+      return buildSwitchActionResult({
+        deviceCategory: "SELECTOR_SWITCH",
+        mechanism: "SPRING_RETURN",
+        isSpringOrMomentary: true,
+        shortBadge: "SPRING RETURN (Kiri & Kanan → Tengah)",
+        microStamp: "SPR",
+        detailLabel:
+          "Selector Switch Spring Return ke Tengah — Kedua sisi otomatis balik ke tengah saat dilepas",
+        contactSpec,
+        keyWithdrawal: null,
+        counterpartHint: makeCounterpart("3"),
+        decodedFromModelCode: true,
+      });
+    case "7":
+    case "8": {
+      const dir = opDigit === "7" ? "Kiri → Tengah" : "Kanan → Tengah";
+      return buildSwitchActionResult({
+        deviceCategory: "SELECTOR_SWITCH",
+        mechanism: "SPRING_RETURN",
+        isSpringOrMomentary: true,
+        shortBadge: `SPRING RETURN (${dir})`,
+        microStamp: "SPR",
+        detailLabel: `Selector Switch Spring Return — Sisi ${dir.toLowerCase()} balik otomatis ke tengah`,
+        contactSpec,
+        keyWithdrawal: null,
+        counterpartHint: makeCounterpart("3"),
+        decodedFromModelCode: true,
+      });
+    }
+    default:
+      return null;
+  }
+}
+
+function decodeIdecAndAswCode(text: string): SwitchActionSpec | null {
+  // 1. IDEC Key Selector Switch: YW1K / YW4K / HW1K / HW4K
+  const keyMatch = text.match(
+    /\b(yw|hw)([14])k-(21|31|32|33|2[abc]e|3[abc]e)([a-z0-9]*)/i
+  );
+  if (keyMatch) {
+    const seriesPrefix = `${keyMatch[1].toUpperCase()}${keyMatch[2]}K`;
+    const op = keyMatch[3].toLowerCase();
+    const rest = keyMatch[4] ?? "";
+    const contactMatch = rest.match(/^e?(10|01|11|20|02|22)/i);
+    const contactSpec = contactMatch
+      ? IDEC_CONTACT_MAP[contactMatch[1]] ?? null
+      : null;
+
+    if (op === "21" || op === "31" || op === "32" || op === "33") {
+      const dirMap: Record<string, { short: string; detail: string; alt: string }> = {
+        "21": {
+          short: "KEY • SPRING RETURN (Kanan → Kiri)",
+          detail: "Key Switch Spring Return — Kanan otomatis balik ke kiri",
+          alt: `${seriesPrefix}-2AE11`,
+        },
+        "31": {
+          short: "KEY • SPRING RETURN (Kanan → Tengah)",
+          detail: "Key Switch Spring Return — Kanan otomatis balik ke tengah",
+          alt: `${seriesPrefix}-3AE20`,
+        },
+        "32": {
+          short: "KEY • SPRING RETURN (Kiri → Tengah)",
+          detail: "Key Switch Spring Return — Kiri otomatis balik ke tengah",
+          alt: `${seriesPrefix}-3AE20`,
+        },
+        "33": {
+          short: "KEY • SPRING RETURN (Kiri & Kanan → Tengah)",
+          detail:
+            "Key Switch Spring Return — Kedua sisi otomatis balik ke tengah",
+          alt: `${seriesPrefix}-3AE20`,
+        },
+      };
+      const d = dirMap[op];
+      return buildSwitchActionResult({
+        deviceCategory: "KEY_SWITCH",
+        mechanism: "SPRING_RETURN",
+        isSpringOrMomentary: true,
+        shortBadge: d.short,
+        microStamp: "SPR",
+        detailLabel: d.detail,
+        contactSpec,
+        keyWithdrawal: "Kunci cabut hanya di posisi normal/tengah",
+        counterpartHint: `Butuh non-spring (Stay-Put)? Pakai ${d.alt}`,
+        decodedFromModelCode: true,
+      });
+    }
+
+    const removalLetter = op[1];
+    const isThree = op.startsWith("3");
+    const removalLabel =
+      removalLetter === "a"
+        ? "Kunci cabut: Semua posisi"
+        : removalLetter === "b"
+          ? isThree
+            ? "Kunci cabut: Kiri & Tengah"
+            : "Kunci cabut: Kiri saja"
+          : isThree
+            ? "Kunci cabut: Kanan & Tengah"
+            : "Kunci cabut: Kanan saja";
+
+    return buildSwitchActionResult({
+      deviceCategory: "KEY_SWITCH",
+      mechanism: "STAY_PUT",
+      isSpringOrMomentary: false,
+      shortBadge: "KEY • STAY-PUT (Tidak Spring)",
+      microStamp: "STAY",
+      detailLabel:
+        "Key Switch Stay-Put — Posisi kunci terkunci tetap (tidak balik otomatis)",
+      contactSpec,
+      keyWithdrawal: removalLabel,
+      counterpartHint: null,
+      decodedFromModelCode: true,
+    });
+  }
+
+  // 2. IDEC Selector Switch: YW1S / YW4S / HW1S / HW4S
+  const selMatch = text.match(
+    /\b(yw|hw)([14])s-(21|31|32|33|[23][et])([a-z0-9]*)/i
+  );
+  if (selMatch) {
+    const seriesPrefix = `${selMatch[1].toUpperCase()}${selMatch[2]}S`;
+    const op = selMatch[3].toLowerCase();
+    const rest = selMatch[4] ?? "";
+    const contactMatch = rest.match(/^(10|01|11|20|02|22)/i);
+    const contactSpec = contactMatch
+      ? IDEC_CONTACT_MAP[contactMatch[1]] ?? null
+      : null;
+
+    if (op === "21" || op === "31" || op === "32" || op === "33") {
+      const dirMap: Record<string, { short: string; detail: string; alt: string }> = {
+        "21": {
+          short: "SPRING RETURN (Kanan → Kiri)",
+          detail: "Selector Spring Return — Kanan otomatis balik ke kiri",
+          alt: `${seriesPrefix}-2E11`,
+        },
+        "31": {
+          short: "SPRING RETURN (Kanan → Tengah)",
+          detail: "Selector Spring Return — Kanan otomatis balik ke tengah",
+          alt: `${seriesPrefix}-3E20`,
+        },
+        "32": {
+          short: "SPRING RETURN (Kiri → Tengah)",
+          detail: "Selector Spring Return — Kiri otomatis balik ke tengah",
+          alt: `${seriesPrefix}-3E20`,
+        },
+        "33": {
+          short: "SPRING RETURN (Kiri & Kanan → Tengah)",
+          detail:
+            "Selector Spring Return — Kedua sisi otomatis balik ke tengah",
+          alt: `${seriesPrefix}-3E20`,
+        },
+      };
+      const d = dirMap[op];
+      return buildSwitchActionResult({
+        deviceCategory: "SELECTOR_SWITCH",
+        mechanism: "SPRING_RETURN",
+        isSpringOrMomentary: true,
+        shortBadge: d.short,
+        microStamp: "SPR",
+        detailLabel: d.detail,
+        contactSpec,
+        keyWithdrawal: null,
+        counterpartHint: `Butuh non-spring (Stay-Put)? Pakai ${d.alt}`,
+        decodedFromModelCode: true,
+      });
+    }
+
+    return buildSwitchActionResult({
+      deviceCategory: "SELECTOR_SWITCH",
+      mechanism: "STAY_PUT",
+      isSpringOrMomentary: false,
+      shortBadge: "STAY-PUT (Tidak Spring)",
+      microStamp: "STAY",
+      detailLabel:
+        "Selector Switch Stay-Put — Tuas tetap diam di posisi yang dipilih",
+      contactSpec,
+      keyWithdrawal: null,
+      counterpartHint: null,
+      decodedFromModelCode: true,
+    });
+  }
+
+  // 3. FORT / IDEC TW ASW Series
+  const aswSpringMatch = text.match(
+    /\basw(?:(21)e(10|01|11|20|02|22)|3([123])(10|01|11|20|02|22))\b/i
+  );
+  if (aswSpringMatch) {
+    const isTwo = Boolean(aswSpringMatch[1]);
+    const dir = aswSpringMatch[3];
+    const contactCode = aswSpringMatch[2] || aswSpringMatch[4] || "";
+    const contactSpec = IDEC_CONTACT_MAP[contactCode] ?? null;
+    const shortBadge = isTwo
+      ? "SPRING RETURN (Kanan → Kiri)"
+      : dir === "1"
+        ? "SPRING RETURN (Kanan → Tengah)"
+        : dir === "2"
+          ? "SPRING RETURN (Kiri → Tengah)"
+          : "SPRING RETURN (Kiri & Kanan → Tengah)";
+    return buildSwitchActionResult({
+      deviceCategory: "SELECTOR_SWITCH",
+      mechanism: "SPRING_RETURN",
+      isSpringOrMomentary: true,
+      shortBadge,
+      microStamp: "SPR",
+      detailLabel:
+        "Selector Switch Spring Return — Tuas otomatis kembali saat dilepas",
+      contactSpec,
+      keyWithdrawal: null,
+      counterpartHint: isTwo
+        ? "Butuh non-spring (Stay-Put)? Pakai ASW210 / ASW211"
+        : "Butuh non-spring (Stay-Put)? Pakai ASW320",
+      decodedFromModelCode: true,
+    });
+  }
+
+  const aswStayMatch = text.match(/\basw([23])(k)?(10|01|11|20|02|22)\b/i);
+  if (aswStayMatch) {
+    const isKey = Boolean(aswStayMatch[2]);
+    const contactSpec = IDEC_CONTACT_MAP[aswStayMatch[3]] ?? null;
+    return buildSwitchActionResult({
+      deviceCategory: isKey ? "KEY_SWITCH" : "SELECTOR_SWITCH",
+      mechanism: "STAY_PUT",
+      isSpringOrMomentary: false,
+      shortBadge: isKey
+        ? "KEY • STAY-PUT (Tidak Spring)"
+        : "STAY-PUT (Tidak Spring)",
+      microStamp: "STAY",
+      detailLabel: isKey
+        ? "Key Switch Stay-Put — Posisi tetap (tidak spring)"
+        : "Selector Switch Stay-Put — Tuas tetap di posisi (tidak spring)",
+      contactSpec,
+      keyWithdrawal: isKey ? "Periksa posisi cabut kunci pada kode sub-varian" : null,
+      counterpartHint: null,
+      decodedFromModelCode: true,
+    });
+  }
+
+  return null;
+}
+
+function decodeManufacturerModelAction(text: string): SwitchActionSpec | null {
+  if (!text.trim()) return null;
+
+  // 1. Schneider / Chint / Fort Selector & Key Switches
+  const schneider = decodeSchneiderSelectorCode(text);
+  if (schneider) return schneider;
+
+  // 2. IDEC YW/HW & FORT ASW Selector & Key Switches
+  const idec = decodeIdecAndAswCode(text);
+  if (idec) return idec;
+
+  // 3. Fuji Electric AR22 / AR30 Selector & Key Switches
+  const fuji = text.match(
+    /\bar(22|30)(pr|pcr|jr|wr)[\s-]?([012367])([abc])?\s*(10|01|11|20|02|22)?/i
+  );
+  if (fuji) {
+    const size = fuji[1];
+    const head = fuji[2].toLowerCase();
+    const opDigit = fuji[3];
+    const keyLetter = (fuji[4] ?? "").toLowerCase();
+    const contactSpec = fuji[5] ? IDEC_CONTACT_MAP[fuji[5]] ?? null : null;
+    const isKey = head === "jr";
+    const deviceCategory: SwitchDeviceCategory = isKey
+      ? "KEY_SWITCH"
+      : "SELECTOR_SWITCH";
+
+    let keyWithdrawal: string | null = null;
+    if (isKey) {
+      if (keyLetter === "a") {
+        keyWithdrawal =
+          opDigit === "2"
+            ? "Kunci cabut: Kiri (Kode A)"
+            : "Kunci cabut: Kode A";
+      } else if (keyLetter === "b") {
+        keyWithdrawal = "Kunci cabut: Kiri & Kanan / Semua (Kode B)";
+      } else if (keyLetter === "c") {
+        keyWithdrawal =
+          opDigit === "3" || opDigit === "1" || opDigit === "6" || opDigit === "7"
+            ? "Kunci cabut: Tengah (Kode C)"
+            : "Kunci cabut: Kode C";
+      }
+    }
+
+    if (opDigit === "2" || opDigit === "3") {
+      return buildSwitchActionResult({
+        deviceCategory,
+        mechanism: "STAY_PUT",
+        isSpringOrMomentary: false,
+        shortBadge: isKey
+          ? "KEY • STAY-PUT (Tidak Spring)"
+          : "STAY-PUT (Tidak Spring)",
+        microStamp: "STAY",
+        detailLabel: isKey
+          ? "Key Switch Stay-Put (Manual) — Posisi tetap, tidak balik otomatis"
+          : "Selector Switch Stay-Put (Manual) — Posisi tetap, tidak spring",
+        contactSpec,
+        keyWithdrawal,
+        counterpartHint: null,
+        decodedFromModelCode: true,
+      });
+    }
+
+    const dirLabel =
+      opDigit === "0"
+        ? "Kanan → Kiri"
+        : opDigit === "1"
+          ? "Kiri & Kanan → Tengah"
+          : opDigit === "6"
+            ? "Kiri → Tengah"
+            : "Kanan → Tengah";
+    const stayAltOp = opDigit === "0" ? "2" : "3";
+    return buildSwitchActionResult({
+      deviceCategory,
+      mechanism: "SPRING_RETURN",
+      isSpringOrMomentary: true,
+      shortBadge: isKey
+        ? `KEY • SPRING RETURN (${dirLabel})`
+        : `SPRING RETURN (${dirLabel})`,
+      microStamp: "SPR",
+      detailLabel: `Spring Return Fuji Electric — Tuas otomatis balik (${dirLabel.toLowerCase()})`,
+      contactSpec,
+      keyWithdrawal,
+      counterpartHint: `Butuh non-spring (Stay-Put)? Pakai AR${size}${head.toUpperCase()}-${stayAltOp}${keyLetter.toUpperCase()}${fuji[5] ?? ""}`,
+      decodedFromModelCode: true,
+    });
+  }
+
+  // 4. Omron A22NS / A22NK Selector & Key Switches
+  const omronSel = text.match(/\ba22n([sk])[\s-]?([23])[bmr]([mlrb])(?=-|\s|$)/i);
+  if (omronSel) {
+    const isKey = omronSel[1].toLowerCase() === "k";
+    const resetCode = omronSel[3].toLowerCase();
+    const deviceCategory: SwitchDeviceCategory = isKey
+      ? "KEY_SWITCH"
+      : "SELECTOR_SWITCH";
+
+    if (resetCode === "m") {
+      return buildSwitchActionResult({
+        deviceCategory,
+        mechanism: "STAY_PUT",
+        isSpringOrMomentary: false,
+        shortBadge: isKey
+          ? "KEY • STAY-PUT (Tidak Spring)"
+          : "STAY-PUT (Tidak Spring)",
+        microStamp: "STAY",
+        detailLabel:
+          "Omron Manual/Maintained — Tuas tetap diam di posisi yang dipilih",
+        contactSpec: null,
+        keyWithdrawal: isKey ? "Cek suffix huruf cabut kunci Omron (A/B/C)" : null,
+        counterpartHint: null,
+        decodedFromModelCode: true,
+      });
+    }
+
+    const dir =
+      resetCode === "l"
+        ? "Kanan → Kiri/Tengah"
+        : resetCode === "r"
+          ? "Kiri → Kanan/Tengah"
+          : "Kiri & Kanan → Tengah";
+    return buildSwitchActionResult({
+      deviceCategory,
+      mechanism: "SPRING_RETURN",
+      isSpringOrMomentary: true,
+      shortBadge: isKey
+        ? `KEY • SPRING RETURN (${dir})`
+        : `SPRING RETURN (${dir})`,
+      microStamp: "SPR",
+      detailLabel: `Omron Automatic Reset (${dir}) — Balik otomatis saat dilepas`,
+      contactSpec: null,
+      keyWithdrawal: isKey ? "Cek suffix huruf cabut kunci Omron" : null,
+      counterpartHint: `Butuh non-spring (Stay-Put)? Gunakan kode reset M (A22N${omronSel[1].toUpperCase()}-${omronSel[2]}BM...)`,
+      decodedFromModelCode: true,
+    });
+  }
+
+  // 5. Autonics S2SR Selector Switch
+  const autonicsSel = text.match(/\bs2sr[\s-]?(s1|s3|s5|s7|sa|sc)([a-z0-9]*)/i);
+  if (autonicsSel) {
+    const op = autonicsSel[1].toLowerCase();
+    const rest = autonicsSel[2] ?? "";
+    const contactSpec = /2a/i.test(rest)
+      ? "2NO"
+      : /2b/i.test(rest)
+        ? "2NC"
+        : /ab/i.test(rest)
+          ? "1NO + 1NC"
+          : /(1a|a(?:m)?$)/i.test(rest)
+            ? "1NO"
+            : /(1b|b(?:m)?$)/i.test(rest)
+              ? "1NC"
+              : null;
+
+    if (op === "s3" || op === "s7") {
+      return buildSwitchActionResult({
+        deviceCategory: "SELECTOR_SWITCH",
+        mechanism: "STAY_PUT",
+        isSpringOrMomentary: false,
+        shortBadge: "STAY-PUT (Tidak Spring)",
+        microStamp: "STAY",
+        detailLabel:
+          "Autonics S2SR Maintained — Posisi tetap diam (tidak spring return)",
+        contactSpec,
+        keyWithdrawal: null,
+        counterpartHint: null,
+        decodedFromModelCode: true,
+      });
+    }
+
+    const dir =
+      op === "s1"
+        ? "Balik otomatis"
+        : op === "s5"
+          ? "Kiri & Kanan → Tengah"
+          : op === "sa"
+            ? "Kanan → Tengah"
+            : "Kiri → Tengah";
+    return buildSwitchActionResult({
+      deviceCategory: "SELECTOR_SWITCH",
+      mechanism: "SPRING_RETURN",
+      isSpringOrMomentary: true,
+      shortBadge: `SPRING RETURN (${dir})`,
+      microStamp: "SPR",
+      detailLabel: `Autonics S2SR Spring Return — Tuas otomatis kembali (${dir.toLowerCase()})`,
+      contactSpec,
+      keyWithdrawal: null,
+      counterpartHint:
+        op === "s1"
+          ? "Butuh non-spring (Stay-Put)? Pakai S2SR-S3..."
+          : "Butuh non-spring (Stay-Put)? Pakai S2SR-S7...",
+      decodedFromModelCode: true,
+    });
+  }
+
+  // 6. Emergency Stop model codes
+  if (
+    /\b(xb[2457]|xa2|zb[45]|lay5|np2)[\s-]?[bane]([st])(\d*)/i.test(text) ||
+    /\b(yw[14]b-v|xn4e|avw4|s2er|ar22v|a22e|xalk)/i.test(text)
+  ) {
+    const isKeyRel =
+      /\b(xb[2457]|xa2|zb[45])[\s-]?[bane]s9/i.test(text) ||
+      /key[\s-]*(release|reset)/i.test(text);
+    const isPullRel = /\b(xb[2457]|xa2|zb[45])[\s-]?[bane]t/i.test(text);
+    const mechanism: SwitchActionMechanism = isKeyRel
+      ? "KEY_RELEASE"
+      : isPullRel
+        ? "PULL_RELEASE"
+        : "TURN_RELEASE";
+    const shortBadge =
+      mechanism === "KEY_RELEASE"
+        ? "LATCHING • Kunci Reset"
+        : mechanism === "PULL_RELEASE"
+          ? "LATCHING • Tarik Reset"
+          : "LATCHING • Putar Reset";
+
+    return buildSwitchActionResult({
+      deviceCategory: "EMERGENCY_STOP",
+      mechanism,
+      isSpringOrMomentary: false,
+      shortBadge,
+      microStamp: "LOCK",
+      detailLabel:
+        mechanism === "KEY_RELEASE"
+          ? "Emergency Stop mengunci saat ditekan — reset pakai anak kunci"
+          : mechanism === "PULL_RELEASE"
+            ? "Emergency Stop mengunci saat ditekan — reset dengan ditarik"
+            : "Emergency Stop mengunci saat ditekan — reset dengan diputar",
+      contactSpec: extractTextContacts(text),
+      keyWithdrawal: null,
+      counterpartHint: null,
+      decodedFromModelCode: true,
+    });
+  }
+
+  // 7. Push Button Latching vs Momentary model codes
+  if (
+    /\b(yw|hw)[14][bl]-a/i.test(text) ||
+    /\bar(22|30)[femg]5/i.test(text) ||
+    /\babw2\d/i.test(text) ||
+    /\b(xb[245]|zb[45])[\s-]?[ab]h\d/i.test(text) ||
+    /\bla38-\d+[a-z]*zs/i.test(text) ||
+    /\ba22n[nl]-[^-\s]*a(?=-|\s|$)/i.test(text)
+  ) {
+    return buildSwitchActionResult({
+      deviceCategory: "PUSH_BUTTON",
+      mechanism: "LATCHING",
+      isSpringOrMomentary: false,
+      shortBadge: "LATCHING (Tekan Mengunci)",
+      microStamp: "LOCK",
+      detailLabel:
+        "Push Button Latching / Alternate — Sekali tekan mengunci, tekan lagi baru lepas",
+      contactSpec: extractTextContacts(text),
+      keyWithdrawal: null,
+      counterpartHint: "Butuh tombol tekan-balik (Momentary)? Gunakan tipe Momentary",
+      decodedFromModelCode: true,
+    });
+  }
+
+  if (
+    /\b(yw|hw)[14][bl]-m/i.test(text) ||
+    /\bar(22|30)[femg]0/i.test(text) ||
+    /\babw1\d/i.test(text) ||
+    /\b(xb[2457]|xa2|zb[45]|lay5|np2)[\s-]?[bane][alwp]\d/i.test(text) ||
+    /\bs2pr/i.test(text) ||
+    /\bsdl16/i.test(text) ||
+    /\botbvn/i.test(text) ||
+    /\ba22n[nl]-[^-\s]*m(?=-|\s|$)/i.test(text) ||
+    /\bla38-\d+[a-z]*dn/i.test(text)
+  ) {
+    return buildSwitchActionResult({
+      deviceCategory: "PUSH_BUTTON",
+      mechanism: "MOMENTARY",
+      isSpringOrMomentary: true,
+      shortBadge: "MOMENTARY (Tekan-Balik)",
+      microStamp: "MOM",
+      detailLabel:
+        "Push Button Momentary — Aktif selama ditekan, otomatis balik saat dilepas",
+      contactSpec: extractTextContacts(text),
+      keyWithdrawal: null,
+      counterpartHint: null,
+      decodedFromModelCode: true,
+    });
+  }
+
+  return null;
+}
+
 /**
- * Mendeteksi apakah komponen merupakan Selector Switch / Key Switch panel
- * serta membedakan secara tegas varian 1 Posisi (ON-OFF / 1NO), 2 Posisi (2 Output / Auto-Man),
- * dan 3 Posisi (Kiri - OFF - Kanan / 2NO).
+ * Mendeteksi mekanisme aksi switch & pushbutton (Spring Return vs Stay-Put,
+ * Momentary vs Latching, tipe reset E-Stop, posisi cabut anak kunci, & konflik deskripsi)
+ * langsung dari kode model pabrikan atau deskripsi PR agar tidak pernah salah beli.
+ */
+export function detectSwitchActionSpec(
+  input: PartVisualInput
+): SwitchActionSpec | null {
+  const codeText = (input.partType ?? "").trim();
+  const metaText = [
+    input.partName ?? "",
+    input.merek ?? "",
+    input.spesifikasi ?? "",
+    input.kategori ?? "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+  const combined = `${codeText} ${metaText}`.trim();
+
+  if (!combined) return null;
+
+  const combinedLower = combined.toLowerCase();
+  for (const excluded of EXCLUDED_SWITCH_KEYWORDS) {
+    if (combinedLower.includes(excluded)) return null;
+  }
+  for (const accessory of NON_SWITCH_ACCESSORY_KEYWORDS) {
+    if (combinedLower.includes(accessory)) return null;
+  }
+
+  // Priority 1: Decode dari kode model pabrikan (utamakan partType agar tidak tertipu partName salah)
+  const decodedFromCode = decodeManufacturerModelAction(codeText);
+  const decoded =
+    decodedFromCode ?? decodeManufacturerModelAction(combined);
+
+  if (decoded) {
+    // Fallback contact spec dari deskripsi hanya jika kode model tidak menyertakan jumlah kontak
+    const resolvedContacts =
+      decoded.contactSpec ?? extractTextContacts(combined);
+
+    // Priority 3: Deteksi kontradiksi antara kode model vs teks deskripsi
+    let hasTextConflict = false;
+    let conflictMessage: string | null = null;
+
+    if (
+      decoded.deviceCategory === "SELECTOR_SWITCH" ||
+      decoded.deviceCategory === "KEY_SWITCH"
+    ) {
+      const metaSpring =
+        /spring(\s*return)?|auto[\s-]*reset|self[\s-]*reset|balik\s*otomatis|\bmomentary\b/i.test(
+          metaText
+        );
+      const metaStay =
+        /stay[\s-]*put|maintained|non[\s-]*spring|tidak\s*spring|tanpa\s*spring|latching/i.test(
+          metaText
+        );
+      if (decoded.mechanism === "SPRING_RETURN" && metaStay && !metaSpring) {
+        hasTextConflict = true;
+        conflictMessage =
+          "Perhatian: Kode model adalah SPRING RETURN (balik otomatis), tetapi deskripsi tertulis Stay-Put/Maintained!";
+      } else if (
+        decoded.mechanism === "STAY_PUT" &&
+        metaSpring &&
+        !metaStay
+      ) {
+        hasTextConflict = true;
+        conflictMessage =
+          "Perhatian: Kode model adalah STAY-PUT (tidak spring), tetapi deskripsi tertulis Spring Return!";
+      }
+    } else if (decoded.deviceCategory === "PUSH_BUTTON") {
+      const metaMomentary = /momentary|tekan[\s-]*balik|spring(\s*return)?/i.test(
+        metaText
+      );
+      const metaLatching =
+        /latching|alternate|push[\s-]*lock|push[\s-]*push|mengunci/i.test(
+          metaText
+        );
+      if (decoded.mechanism === "MOMENTARY" && metaLatching && !metaMomentary) {
+        hasTextConflict = true;
+        conflictMessage =
+          "Perhatian: Kode model adalah MOMENTARY (tekan-balik), tetapi deskripsi tertulis Latching/Alternate!";
+      } else if (
+        decoded.mechanism === "LATCHING" &&
+        metaMomentary &&
+        !metaLatching
+      ) {
+        hasTextConflict = true;
+        conflictMessage =
+          "Perhatian: Kode model adalah LATCHING (mengunci), tetapi deskripsi tertulis Momentary!";
+      }
+    }
+
+    return {
+      ...decoded,
+      contactSpec: resolvedContacts,
+      hasTextConflict,
+      conflictMessage,
+      needsConfirmation: decoded.needsConfirmation || hasTextConflict,
+    };
+  }
+
+  // Priority 2: Fallback kata kunci teks untuk item generik tanpa kode model spesifik
+  const isEmergency =
+    /e-stop|emergency\s*stop|tombol\s*emergency|jamur|mushroom/i.test(
+      combined
+    );
+  if (isEmergency) {
+    const isKeyRel = /key[\s-]*(release|reset)|\bkunci\b/i.test(combined);
+    const isPullRel = /push[\s-]*pull|pull[\s-]*(reset|release)|\btarik\b/i.test(
+      combined
+    );
+    const mechanism: SwitchActionMechanism = isKeyRel
+      ? "KEY_RELEASE"
+      : isPullRel
+        ? "PULL_RELEASE"
+        : "TURN_RELEASE";
+    return buildSwitchActionResult({
+      deviceCategory: "EMERGENCY_STOP",
+      mechanism,
+      isSpringOrMomentary: false,
+      shortBadge:
+        mechanism === "KEY_RELEASE"
+          ? "LATCHING • Kunci Reset"
+          : mechanism === "PULL_RELEASE"
+            ? "LATCHING • Tarik Reset"
+            : "LATCHING • Putar Reset",
+      microStamp: "LOCK",
+      detailLabel:
+        mechanism === "KEY_RELEASE"
+          ? "Emergency Stop mengunci saat ditekan — reset pakai anak kunci"
+          : mechanism === "PULL_RELEASE"
+            ? "Emergency Stop mengunci saat ditekan — reset dengan ditarik"
+            : "Emergency Stop mengunci saat ditekan — reset dengan diputar",
+      contactSpec: extractTextContacts(combined),
+      keyWithdrawal: null,
+      counterpartHint: null,
+      decodedFromModelCode: false,
+    });
+  }
+
+  const isKeySwitch =
+    /key\s*switch|key\s*selector|saklar\s*kunci|\b(yw[14]k|hw[14]k|ar22jr|asw[23]k|s2kr)\b/i.test(
+      combined
+    );
+  const isSelectorSwitch =
+    isKeySwitch ||
+    /selector|selektor|saklar\s*putar|\bss\s+(power|auto|man|mode|1\s*pos|2\s*pos|3\s*pos)/i.test(
+      combined
+    );
+
+  if (isSelectorSwitch) {
+    const deviceCategory: SwitchDeviceCategory = isKeySwitch
+      ? "KEY_SWITCH"
+      : "SELECTOR_SWITCH";
+    const claimsSpring =
+      /spring(\s*return)?|auto[\s-]*reset|self[\s-]*reset|balik\s*otomatis|\bmomentary\b/i.test(
+        combined
+      );
+    const claimsStayPut =
+      /stay[\s-]*put|maintained|non[\s-]*spring|tidak\s*spring|tanpa\s*spring|latching|tetap/i.test(
+        combined
+      );
+    const contactSpec = extractTextContacts(combined);
+    const keyWithdrawal = isKeySwitch
+      ? /cabut\s*semua|all\s*pos/i.test(combined)
+        ? "Kunci cabut: Semua posisi"
+        : /cabut\s*tengah|center/i.test(combined)
+          ? "Kunci cabut: Tengah"
+          : /cabut\s*kiri|left/i.test(combined)
+            ? "Kunci cabut: Kiri"
+            : null
+      : null;
+
+    if (claimsSpring && !claimsStayPut) {
+      return buildSwitchActionResult({
+        deviceCategory,
+        mechanism: "SPRING_RETURN",
+        isSpringOrMomentary: true,
+        shortBadge: isKeySwitch ? "KEY • SPRING RETURN" : "SPRING RETURN",
+        microStamp: "SPR",
+        detailLabel:
+          "Tipe Spring Return — Tuas otomatis balik saat dilepas",
+        contactSpec,
+        keyWithdrawal,
+        counterpartHint: null,
+        decodedFromModelCode: false,
+      });
+    }
+
+    if (claimsStayPut && !claimsSpring) {
+      return buildSwitchActionResult({
+        deviceCategory,
+        mechanism: "STAY_PUT",
+        isSpringOrMomentary: false,
+        shortBadge: isKeySwitch
+          ? "KEY • STAY-PUT (Tidak Spring)"
+          : "STAY-PUT (Tidak Spring)",
+        microStamp: "STAY",
+        detailLabel:
+          "Tipe Stay-Put — Posisi tetap diam (tidak spring return)",
+        contactSpec,
+        keyWithdrawal,
+        counterpartHint: null,
+        decodedFromModelCode: false,
+      });
+    }
+
+    return buildSwitchActionResult({
+      deviceCategory,
+      mechanism: "UNKNOWN",
+      isSpringOrMomentary: null,
+      shortBadge: isKeySwitch
+        ? "KEY SWITCH — CEK: Spring atau Stay-Put?"
+        : "CEK: Spring atau Stay-Put?",
+      microStamp: "CEK?",
+      detailLabel:
+        "Kode belum menjelaskan apakah tipe Spring Return (balik otomatis) atau Stay-Put (tetap)!",
+      contactSpec,
+      keyWithdrawal,
+      counterpartHint:
+        "Tulis di catatan PR sebelum checkout: pilih STAY-PUT (non-spring) atau SPRING RETURN!",
+      decodedFromModelCode: false,
+      needsConfirmation: true,
+    });
+  }
+
+  const isPushButton =
+    /push[\s-]*button|button\s*with\s*lamp|\bpb\b|tombol/i.test(combined);
+  if (isPushButton) {
+    const claimsLatching =
+      /latching|alternate|self[\s-]*lock|push[\s-]*lock|push[\s-]*push|maintained|stay[\s-]*put|mengunci/i.test(
+        combined
+      );
+    const claimsMomentary =
+      /momentary|spring(\s*return)?|self[\s-]*reset|tekan[\s-]*balik|touch\s*button/i.test(
+        combined
+      );
+    const contactSpec = extractTextContacts(combined);
+
+    if (claimsLatching && !claimsMomentary) {
+      return buildSwitchActionResult({
+        deviceCategory: "PUSH_BUTTON",
+        mechanism: "LATCHING",
+        isSpringOrMomentary: false,
+        shortBadge: "LATCHING (Tekan Mengunci)",
+        microStamp: "LOCK",
+        detailLabel:
+          "Push Button Latching — Sekali tekan mengunci, tekan lagi untuk melepas",
+        contactSpec,
+        keyWithdrawal: null,
+        counterpartHint: null,
+        decodedFromModelCode: false,
+      });
+    }
+
+    if (claimsMomentary && !claimsLatching) {
+      return buildSwitchActionResult({
+        deviceCategory: "PUSH_BUTTON",
+        mechanism: "MOMENTARY",
+        isSpringOrMomentary: true,
+        shortBadge: "MOMENTARY (Tekan-Balik)",
+        microStamp: "MOM",
+        detailLabel:
+          "Push Button Momentary — Otomatis kembali saat jari dilepas",
+        contactSpec,
+        keyWithdrawal: null,
+        counterpartHint: null,
+        decodedFromModelCode: false,
+      });
+    }
+
+    return buildSwitchActionResult({
+      deviceCategory: "PUSH_BUTTON",
+      mechanism: "UNKNOWN",
+      isSpringOrMomentary: null,
+      shortBadge: "CEK: Momentary atau Latching?",
+      microStamp: "CEK?",
+      detailLabel:
+        "Belum tercantum apakah tombol ini Momentary (tekan-balik) atau Latching (mengunci)!",
+      contactSpec,
+      keyWithdrawal: null,
+      counterpartHint:
+        "Pastikan di deskripsi PR apakah butuh MOMENTARY atau LATCHING sebelum membeli!",
+      decodedFromModelCode: false,
+      needsConfirmation: true,
+    });
+  }
+
+  return null;
+}
+
+/**
+ * Mendeteksi varian posisi & label untuk visualisasi Layout Panel 2D/3D.
  */
 export function detectSelectorSwitchInfo(
   input: PartVisualInput
@@ -135,7 +1204,10 @@ export function detectSelectorSwitchInfo(
   }
 
   const hasSelectorCode =
-    /\b(yw1s|yw1k|asw[23]\d*|ar22pr|ar22pcr|ar22jr|xb2-b[dj]|xb4-b[dj]|s2sr|s2k)\b/i.test(
+    /\b(yw1s|yw1k|yw4s|yw4k|asw[23]\d*|ar22pr|ar22pcr|ar22jr|s2sr|s2kr|a22ns|a22nk)\b/i.test(
+      combined
+    ) ||
+    /\b(xb[2457]|xa2|zb[45]|lay5|np2|la38)[\s-]?(b[djg]|a[djg]|n[dg])/i.test(
       combined
     );
   const hasSelectorWord =
@@ -152,45 +1224,65 @@ export function detectSelectorSwitchInfo(
   const isKeySwitch =
     combined.includes("key") ||
     combined.includes("kunci") ||
-    /\b(yw1k|ar22jr|asw2k|asw3k|s2k)\b/i.test(combined);
+    /\b(yw1k|yw4k|ar22jr|asw2k|asw3k|s2kr|a22nk)\b/i.test(combined) ||
+    /\b(xb[2457]|xa2|zb[45]|lay5|np2)[\s-]?(bg|ag|ng)/i.test(combined);
 
   const isIlluminated =
     combined.includes("illuminated") ||
     combined.includes("led") ||
     combined.includes("lampu");
 
-  // 1. Cek 3 Posisi (Kiri - OFF - Kanan / MAN - OFF - AUTO)
-  const isThreePos =
-    /3[\s-]*(posisi|pos|position|step|arah)/i.test(combined) ||
-    /(1\s*-\s*off\s*-\s*2|man\s*-\s*off\s*-\s*auto|kiri\s*-\s*off\s*-\s*kanan)/i.test(
+  const codeThreePos =
+    /\b(yw1s-3|yw1k-3|asw3\d*|ar22pcr-3|ar22jr-3|s2sr-s3|s2sr-s5|s2sr-s7|s2sr-sa|s2sr-sc)\b/i.test(
       combined
     ) ||
-    /\b(yw1s-3|yw1k-3|asw3\d*|ar22pcr-3|ar22jr-3|xb2-b[dj]3|s2sr-s3|s2sr-s8)\b/i.test(
+    /\b(xb[2457]|xa2|zb[45]|lay5|np2|la38)[\s-]?(b[djg]|a[djg]|n[dg])[03578]/i.test(
+      combined
+    );
+  const codeTwoPos =
+    /\b(yw1s-2e11|yw1s-2e20|yw1s-21|yw1k-2ae11|yw1k-2be11|yw1k-21|asw211|asw220|ar22pr-211|ar22jr-2a\s*11|s2sr-s7r2)\b/i.test(
+      combined
+    ) ||
+    /\b(xb[2457]|xa2|zb[45]|lay5|np2|la38)[\s-]?(b[djg]|a[djg]|n[dg])[246](?!1\b)/i.test(
+      combined
+    );
+  const codeOnePos =
+    /\b(yw1s-2e10|yw1k-2ae10|asw210|ar22pr-210|ar22jr-2a10|s2sr-s1)\b/i.test(
+      combined
+    ) ||
+    /\b(xb[2457]|xa2|zb[45]|lay5|np2|la38)[\s-]?(b[djg]|a[djg]|n[dg])21/i.test(
       combined
     );
 
+  // 1. Cek 3 Posisi (hanya jika tidak ada kode 2-pos / 1-pos eksplisit yang bertentangan)
+  const isThreePos =
+    codeThreePos ||
+    (!codeTwoPos &&
+      !codeOnePos &&
+      (/3[\s-]*(posisi|pos|position|step|arah)/i.test(combined) ||
+        /(1\s*-\s*off\s*-\s*2|man\s*-\s*off\s*-\s*auto|kiri\s*-\s*off\s*-\s*kanan)/i.test(
+          combined
+        )));
+
   // 2. Cek 1 Posisi Kerja / ON-OFF / 1 Output (1NO)
   const isOnePosExplicit =
-    /1[\s-]*(posisi|pos|position|output|arah|out)\b/i.test(combined) ||
-    /\b(on[\s/-]+off|off[\s/-]+on)\b/i.test(combined) ||
-    /\b(yw1s-2e10|yw1k-2ae10|asw210|ar22pr-210|ar22jr-2a10|xb2-b[dj]21|s2sr-s1)\b/i.test(
-      combined
-    ) ||
-    (/\b1no\b/i.test(combined) &&
-      !/1no\s*\+\s*1nc|1no\s*1nc|2no|2[\s-]*(posisi|pos|position|output|arah)/i.test(
-        combined
-      ));
+    codeOnePos ||
+    (!codeTwoPos &&
+      (/1[\s-]*(posisi|pos|position|output|arah|out)\b/i.test(combined) ||
+        /\b(on[\s/-]+off|off[\s/-]+on)\b/i.test(combined) ||
+        (/\b1no\b/i.test(combined) &&
+          !/1no\s*\+\s*1nc|1no\s*1nc|2no|2[\s-]*(posisi|pos|position|output|arah)/i.test(
+            combined
+          ))));
 
   // 3. Cek 2 Posisi / 2 Output / Auto-Manual (1NO+1NC atau 2NO)
   const isTwoPosExplicit =
+    codeTwoPos ||
     /2[\s-]*(posisi|pos|position|output|arah|out)\b/i.test(combined) ||
     /(auto\s*[/-]\s*man|man\s*[/-]\s*auto|manual\s*[/-]\s*auto)/i.test(
       combined
     ) ||
-    /\b(1no\s*\+\s*1nc|1no\s*1nc|2no\b)/i.test(combined) ||
-    /\b(yw1s-2e11|yw1s-2e20|yw1k-2ae11|asw211|asw220|ar22pr-211|ar22jr-2a\s*11|xb2-b[dj]25|s2sr-s7r2)\b/i.test(
-      combined
-    );
+    /\b(1no\s*\+\s*1nc|1no\s*1nc|2no\b)/i.test(combined);
 
   if (isThreePos) {
     const contactSpec = /2no\s*\+?\s*2nc/i.test(combined)
@@ -371,11 +1463,26 @@ function detectSensorThread(text: string): "M8" | "M12" | "M18" | "RECT" {
   return "RECT";
 }
 
+type BasePartVisualSpec = Omit<PartVisualSpec, "switchAction">;
+
 /**
  * Mengklasifikasikan setiap part PR menjadi archetype visual yang spesifik lengkap
- * dengan informasi teknis ringkas dan tips pengecekan agar tidak salah membeli.
+ * dengan informasi mekanisme aksi (Spring Return vs Stay-Put / Momentary vs Latching)
+ * serta checklist teknis agar tidak pernah salah membeli.
  */
 export function resolvePartVisualSpec(input: PartVisualInput): PartVisualSpec {
+  const switchAction = detectSwitchActionSpec(input);
+  const baseSpec = resolveBasePartVisualSpec(input, switchAction);
+  return {
+    ...baseSpec,
+    switchAction,
+  };
+}
+
+function resolveBasePartVisualSpec(
+  input: PartVisualInput,
+  switchAction: SwitchActionSpec | null
+): BasePartVisualSpec {
   const combined = [
     input.partType ?? "",
     input.partName ?? "",
@@ -390,70 +1497,150 @@ export function resolvePartVisualSpec(input: PartVisualInput): PartVisualSpec {
   const selectorInfo = detectSelectorSwitchInfo(input);
 
   // 1. Selector Switch & Key Switch (prioritas tinggi agar tidak salah beli)
-  if (selectorInfo) {
-    const tips: string[] = [
-      `Pastikan konfigurasi: ${selectorInfo.detailLabel}.`,
-      `Cek blok kontak: ${selectorInfo.contactSpec} (lubang mounting pintu Ø22mm).`,
-      selectorInfo.variant === "1_POSISI"
-        ? "Tipe 1-Posisi hanya punya 1 output aktif (saklar ON/OFF biasa, kode IDEC 2E10 / FORT ASW210)."
-        : selectorInfo.variant === "2_POSISI"
-          ? "Tipe 2-Posisi memindah 2 arah/output (misal Auto/Manual, kode IDEC 2E11/2E20 atau FORT ASW211)."
-          : "Tipe 3-Posisi memiliki posisi tengah OFF (Kiri - OFF - Kanan, kode 3E20 / ASW320).",
-    ];
-    if (selectorInfo.isKeySwitch) {
-      tips.push("Periksa posisi anak kunci bisa dicabut (posisi OFF saja atau semua posisi).");
+  if (
+    switchAction?.deviceCategory === "KEY_SWITCH" ||
+    switchAction?.deviceCategory === "SELECTOR_SWITCH" ||
+    selectorInfo
+  ) {
+    const isKey =
+      switchAction?.deviceCategory === "KEY_SWITCH" ||
+      Boolean(selectorInfo?.isKeySwitch);
+    const tips: string[] = [];
+
+    if (switchAction) {
+      tips.push(switchAction.detailLabel);
+      tips.push(
+        switchAction.contactSpec
+          ? `Blok kontak: ${switchAction.contactSpec} (lubang mounting Ø22mm).`
+          : "Periksa kebutuhan kontak (1NO, 2NO, atau 1NO+1NC) & lubang mounting Ø22mm."
+      );
+      if (isKey) {
+        tips.push(
+          switchAction.keyWithdrawal
+            ? `${switchAction.keyWithdrawal}.`
+            : "Periksa di posisi mana anak kunci dapat dicabut (kiri, tengah, atau semua posisi)."
+        );
+      }
+      if (switchAction.counterpartHint) {
+        tips.push(`${switchAction.counterpartHint}.`);
+      } else {
+        tips.push(
+          "Pastikan mekanisme tuas (Spring Return balik otomatis vs Stay-Put tetap mengunci) sesuai fungsi rangkaian."
+        );
+      }
+      if (switchAction.hasTextConflict && switchAction.conflictMessage) {
+        tips.push(switchAction.conflictMessage);
+      }
+    } else if (selectorInfo) {
+      tips.push(`Cek blok kontak: ${selectorInfo.contactSpec} (lubang Ø22mm).`);
     }
 
     return {
-      archetype: selectorInfo.isKeySwitch ? "KEY_SELECTOR_SWITCH" : "SELECTOR_SWITCH",
-      categoryLabel: selectorInfo.isKeySwitch ? "Key Selector Switch" : "Selector Switch Ø22",
+      archetype: isKey ? "KEY_SELECTOR_SWITCH" : "SELECTOR_SWITCH",
+      categoryLabel: isKey ? "Key Selector Switch" : "Selector Switch Ø22",
       color: "black",
       poleCount: 1,
       sensorThread: "RECT",
-      badgeText: selectorInfo.shortBadge,
+      badgeText:
+        switchAction?.shortBadge ??
+        (isKey ? "KEY SWITCH Ø22" : "SELECTOR Ø22"),
       cutoutText: "Cutout Ø22mm",
       selectorInfo,
       buyingTips: tips,
     };
   }
 
-  // 2. Emergency Stop
-  if (/e-stop|emergency|jamur|mushroom|yw1b-v|xalk|xb2-bs|xb2-es/i.test(combined)) {
+  // 2. Legend Plate / Nameplate aksesoris tombol (jangan tertukar dengan tombolnya)
+  if (/legend\s*plate|nameplate|\bhnav\b/i.test(combined)) {
+    return {
+      archetype: "GENERIC_PART",
+      categoryLabel: "Legend Plate / Nameplate Ø22",
+      color: "yellow",
+      poleCount: 1,
+      sensorThread: "RECT",
+      badgeText: "NAMEPLATE Ø22",
+      cutoutText: "Ring Ø22mm",
+      selectorInfo: null,
+      buyingTips: [
+        "Ini hanya plat label/nameplate saja (bukan unit tombol/switch). Pastikan diameter lubang Ø22mm.",
+      ],
+    };
+  }
+
+  // 3. Emergency Stop
+  if (
+    switchAction?.deviceCategory === "EMERGENCY_STOP" ||
+    /e-stop|emergency\s*stop|tombol\s*emergency|jamur|mushroom|yw[14]b-v|xn4e|xalk|xb[245]bs|xb[245]-bs|xb[245]bt/i.test(
+      combined
+    )
+  ) {
+    const tips: string[] = [];
+    if (switchAction) {
+      tips.push(switchAction.detailLabel);
+    }
+    tips.push(
+      "Wajib pakai kontak NC (atau Dual NC 2NC untuk Safety Relay G9SA)."
+    );
+    tips.push(
+      "Pastikan diameter kepala jamur (umumnya Ø40mm) & mekanisme release (Putar vs Tarik vs Kunci) + ring kuning."
+    );
     return {
       archetype: "EMERGENCY_STOP",
       categoryLabel: "Emergency Stop",
       color: "red",
       poleCount: 1,
       sensorThread: "RECT",
-      badgeText: "E-STOP Ø40",
+      badgeText: switchAction?.shortBadge ?? "LATCHING • Putar Reset",
       cutoutText: "Cutout Ø22mm",
       selectorInfo: null,
-      buyingTips: [
-        "Wajib pakai kontak NC (atau Dual NC 2NC untuk Safety Relay G9SA).",
-        "Pastikan diameter kepala jamur (umumnya Ø40mm) & mekanisme Twist-to-Release + ring kuning.",
-      ],
+      buyingTips: tips,
     };
   }
 
-  // 3. Push Button (Illuminated vs Flush)
-  if (/push[\s-]*button|\bpb\b|tombol|yw1l|yw1b|ar22f|xb2-b[aw]/i.test(combined)) {
+  // 4. Push Button (Illuminated vs Flush)
+  if (
+    switchAction?.deviceCategory === "PUSH_BUTTON" ||
+    /push[\s-]*button|\bpb\b|tombol|yw[14][bl]|ar22[femg]|xb[245]-?b[awhlp]/i.test(
+      combined
+    )
+  ) {
     const isIlluminated =
-      /illuminated|led|lampu|24v|yw1l|ar22f5|xb2-bw/i.test(combined);
+      /illuminated|\bled\b|lampu|24v|yw[14]l|ar22[fg]5|ar22f0.*e|xb[245]-?[ab]w|s2pr-p3|sdl16/i.test(
+        combined
+      );
+    const tips: string[] = [];
+    if (switchAction) {
+      tips.push(switchAction.detailLabel);
+      if (switchAction.counterpartHint) {
+        tips.push(`${switchAction.counterpartHint}.`);
+      }
+      if (switchAction.hasTextConflict && switchAction.conflictMessage) {
+        tips.push(switchAction.conflictMessage);
+      }
+    } else {
+      tips.push(
+        "Cek jenis aksi: MOMENTARY (tekan-balik otomatis) atau LATCHING / ALTERNATE (tekan mengunci)."
+      );
+    }
+    if (isIlluminated) {
+      tips.push("Cek tegangan lampu LED (24VDC vs 220VAC) dan warna lensa!");
+    }
+    tips.push(
+      `Pastikan blok kontak (${switchAction?.contactSpec ?? "1NO, 1NC, atau 1NO+1NC"}) & cutout Ø22mm.`
+    );
+
     return {
       archetype: isIlluminated ? "PUSH_BUTTON_ILLUMINATED" : "PUSH_BUTTON_FLUSH",
       categoryLabel: isIlluminated ? "Push Button LED" : "Push Button",
       color: color === "slate" ? "green" : color,
       poleCount: 1,
       sensorThread: "RECT",
-      badgeText: isIlluminated ? "PB LED Ø22" : "PB FLUSH Ø22",
+      badgeText:
+        switchAction?.shortBadge ??
+        (isIlluminated ? "PB LED Ø22" : "PB FLUSH Ø22"),
       cutoutText: "Cutout Ø22mm",
       selectorInfo: null,
-      buyingTips: [
-        isIlluminated
-          ? "Cek tegangan lampu LED (24VDC vs 220VAC) dan warna lensa!"
-          : "Cek jenis aksi: Momentary (spring return) atau Latching, serta warna tombol.",
-        "Pastikan blok kontak sesuai kebutuhan (1NO, 1NC, atau 1NO+1NC) dan diameter Ø22mm.",
-      ],
+      buyingTips: tips,
     };
   }
 

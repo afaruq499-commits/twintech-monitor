@@ -45,12 +45,9 @@ import { formatRupiah, formatTanggalId } from "@/lib/date-utils";
 import { formatCatalogItemForPr } from "@/lib/pr-catalog-default";
 import {
   PartThumbnail,
-  SelectorSwitchPositionBadge,
+  SwitchActionBadge,
 } from "@/components/PartThumbnail";
-import {
-  applySelectorPositionToFields,
-  detectSelectorSwitchInfo,
-} from "@/lib/part-visual-classifier";
+import { detectSwitchActionSpec } from "@/lib/part-visual-classifier";
 import type { UserRole } from "@/lib/users";
 import {
   computeChecklistProgress,
@@ -1367,11 +1364,11 @@ export function ProjectDetailClient({
                           const isMissingRev =
                             c.statusImport === "HILANG_DI_REVISI";
                           const isNewRev = c.statusImport === "BARU";
-                          const selectorInfo = detectSelectorSwitchInfo({
+                          const switchAction = detectSwitchActionSpec({
                             partType: c.partType,
                             partName: c.partName,
                             merek: c.supplier,
-                            spesifikasi: c.catatanPr,
+                            spesifikasi: c.catatanPr || c.catatan,
                           });
 
                           return (
@@ -1476,22 +1473,9 @@ export function ProjectDetailClient({
                                   {c.partName}{" "}
                                   {c.supplier ? `• ${c.supplier}` : ""}
                                 </div>
-                                {selectorInfo && (
+                                {switchAction && (
                                   <div className="mt-1">
-                                    <SelectorSwitchPositionBadge
-                                      info={selectorInfo}
-                                      onSelectVariant={(variant) => {
-                                        const updated = applySelectorPositionToFields(
-                                          {
-                                            partType: c.partType,
-                                            partName: c.partName,
-                                            catatanPr: c.catatanPr ?? "",
-                                          },
-                                          variant
-                                        );
-                                        quickUpdateComponent(c.id, updated);
-                                      }}
-                                    />
+                                    <SwitchActionBadge info={switchAction} />
                                   </div>
                                 )}
                                 {c.perluDicek && (
@@ -1907,33 +1891,15 @@ export function ProjectDetailClient({
                     {newComp.partName || "Nama / Jenis Komponen"}
                   </div>
                   {(() => {
-                    const sel = detectSelectorSwitchInfo({
+                    const switchAction = detectSwitchActionSpec({
                       partType: newComp.partType,
                       partName: newComp.partName,
                       merek: newComp.supplier,
                       spesifikasi: newComp.catatan,
                     });
-                    return sel ? (
+                    return switchAction ? (
                       <div className="mt-1">
-                        <SelectorSwitchPositionBadge
-                          info={sel}
-                          onSelectVariant={(variant) => {
-                            const updated = applySelectorPositionToFields(
-                              {
-                                partType: newComp.partType,
-                                partName: newComp.partName,
-                                catatanPr: newComp.catatan,
-                              },
-                              variant
-                            );
-                            setNewComp({
-                              ...newComp,
-                              partType: updated.partType,
-                              partName: updated.partName,
-                              catatan: updated.catatanPr,
-                            });
-                          }}
-                        />
+                        <SwitchActionBadge info={switchAction} />
                       </div>
                     ) : null;
                   })()}

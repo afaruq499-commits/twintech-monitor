@@ -12,9 +12,9 @@ import { formatRupiah } from "@/lib/date-utils";
 import { formatCatalogItemForPr } from "@/lib/pr-catalog-default";
 import {
   PartThumbnail,
-  SelectorSwitchPositionBadge,
+  SwitchActionBadge,
 } from "@/components/PartThumbnail";
-import { detectSelectorSwitchInfo } from "@/lib/part-visual-classifier";
+import { detectSwitchActionSpec } from "@/lib/part-visual-classifier";
 
 interface FloatingCoords {
   top?: number;
@@ -345,7 +345,7 @@ export function CatalogAutocompleteInput({
                 {matches.map((sug, idx) => {
                   const prFields = formatCatalogItemForPr(sug);
                   const isActive = idx === safeHighlightedIndex;
-                  const selectorInfo = detectSelectorSwitchInfo({
+                  const switchAction = detectSwitchActionSpec({
                     partType: prFields.partType,
                     partName: prFields.partName,
                     merek: prFields.merek,
@@ -428,8 +428,8 @@ export function CatalogAutocompleteInput({
                               tokens={tokens}
                             />
                           </span>
-                          {selectorInfo && (
-                            <SelectorSwitchPositionBadge info={selectorInfo} compact />
+                          {switchAction && (
+                            <SwitchActionBadge info={switchAction} compact />
                           )}
                         </div>
 

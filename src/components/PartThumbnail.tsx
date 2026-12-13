@@ -2,14 +2,22 @@
 
 import React, { memo, useId, useState } from "react";
 import { createPortal } from "react-dom";
-import { CheckCircle2, Info, SearchCheck, ShieldAlert, X } from "lucide-react";
+import {
+  CheckCircle2,
+  Info,
+  KeyRound,
+  Lock,
+  RotateCcw,
+  SearchCheck,
+  ShieldAlert,
+  X,
+} from "lucide-react";
 import {
   resolvePartVisualSpec,
   type PartColorVariant,
   type PartVisualInput,
   type PartVisualSpec,
-  type SelectorPositionVariant,
-  type SelectorSwitchInfo,
+  type SwitchActionSpec,
 } from "@/lib/part-visual-classifier";
 
 const COLOR_PALETTE: Record<
@@ -72,35 +80,49 @@ function PartHardwareSvg({
       {(spec.archetype === "SELECTOR_SWITCH" || spec.archetype === "KEY_SELECTOR_SWITCH") && (() => {
         const variant = spec.selectorInfo?.variant ?? "2_POSISI";
         const isKey = spec.archetype === "KEY_SELECTOR_SWITCH";
-        const angle = variant === "1_POSISI" ? 42 : variant === "3_POSISI" ? 0 : -35;
+        const act = spec.switchAction;
+        const isSpring = act?.mechanism === "SPRING_RETURN";
+        const isUnknown = act?.mechanism === "UNKNOWN";
+        const angle = isSpring ? 38 : variant === "1_POSISI" ? 42 : variant === "3_POSISI" ? 0 : -32;
         return (
           <g>
             {/* Escutcheon top plate */}
-            <rect x="20" y="6" width="60" height="16" rx="3" fill="#0f172a" stroke="#475569" strokeWidth="1" />
-            <text x="50" y="16.5" textAnchor="middle" fontSize="8" fontWeight="800" fill="#ffffff">
-              {variant === "1_POSISI" ? "OFF -> ON" : variant === "3_POSISI" ? "1 - OFF - 2" : "MAN <-> AUTO"}
+            <rect
+              x="16"
+              y="6"
+              width="68"
+              height="16"
+              rx="3"
+              fill={isSpring ? "#c2410c" : isUnknown ? "#991b1b" : "#0f172a"}
+              stroke={isSpring ? "#9a3412" : "#475569"}
+              strokeWidth="1"
+            />
+            <text x="50" y="16.5" textAnchor="middle" fontSize="7.2" fontWeight="900" fill="#ffffff">
+              {isSpring
+                ? "SPRING ↩"
+                : isUnknown
+                  ? "CEK TIPE"
+                  : isKey
+                    ? "KEY STAY"
+                    : "STAY-PUT"}
             </text>
 
-            {/* Position dial markings around bezel */}
-            {variant === "1_POSISI" && (
+            {/* Indikator arah / pegas kembali di sekitar bezel */}
+            {isSpring ? (
               <>
-                <text x="20" y="42" fontSize="8" fontWeight="900" fill="#64748b">O</text>
-                <text x="73" y="42" fontSize="8.5" fontWeight="900" fill="#ea580c">I</text>
-                <path d="M 32 34 A 24 24 0 0 1 68 34" fill="none" stroke="#ea580c" strokeWidth="1.5" strokeDasharray="3 2" />
+                <path
+                  d="M 74 42 A 28 28 0 0 0 28 38"
+                  fill="none"
+                  stroke="#ea580c"
+                  strokeWidth="2.2"
+                  strokeDasharray="3.5 2"
+                />
+                <path d="M 24 41 L 30 33 L 33 41 Z" fill="#ea580c" />
               </>
-            )}
-            {variant === "2_POSISI" && (
+            ) : (
               <>
-                <text x="16" y="42" fontSize="8" fontWeight="900" fill="#2563eb">I</text>
-                <text x="74" y="42" fontSize="8" fontWeight="900" fill="#16a34a">II</text>
-                <path d="M 28 36 A 24 24 0 0 1 72 36" fill="none" stroke="#2563eb" strokeWidth="1.5" strokeDasharray="3 2" />
-              </>
-            )}
-            {variant === "3_POSISI" && (
-              <>
-                <text x="16" y="44" fontSize="8" fontWeight="900" fill="#2563eb">I</text>
-                <text x="50" y="31" textAnchor="middle" fontSize="8" fontWeight="900" fill="#64748b">O</text>
-                <text x="74" y="44" fontSize="8" fontWeight="900" fill="#7c3aed">II</text>
+                <circle cx="24" cy="40" r="2.2" fill="#059669" />
+                <circle cx="76" cy="40" r="2.2" fill="#059669" />
               </>
             )}
 
@@ -128,10 +150,26 @@ function PartHardwareSvg({
               </g>
             )}
 
-            {/* Contact indicator badge bottom */}
-            <rect x="18" y="83" width="64" height="12" rx="3" fill={variant === "1_POSISI" ? "#fff7ed" : variant === "3_POSISI" ? "#f5f3ff" : "#eff6ff"} stroke={variant === "1_POSISI" ? "#fb923c" : variant === "3_POSISI" ? "#a78bfa" : "#60a5fa"} strokeWidth="1" />
-            <text x="50" y="91.5" textAnchor="middle" fontSize="7" fontWeight="900" fill={variant === "1_POSISI" ? "#c2410c" : variant === "3_POSISI" ? "#6d28d9" : "#1d4ed8"}>
-              {variant === "1_POSISI" ? "1 POS (1NO)" : variant === "3_POSISI" ? "3 POS (2NO)" : "2 POS (1NO+1NC)"}
+            {/* Action mechanism badge bottom */}
+            <rect
+              x="14"
+              y="83"
+              width="72"
+              height="12"
+              rx="3"
+              fill={isSpring ? "#fff7ed" : isUnknown ? "#fff1f2" : "#ecfdf5"}
+              stroke={isSpring ? "#fb923c" : isUnknown ? "#fb7185" : "#34d399"}
+              strokeWidth="1"
+            />
+            <text
+              x="50"
+              y="91.5"
+              textAnchor="middle"
+              fontSize="6.6"
+              fontWeight="900"
+              fill={isSpring ? "#c2410c" : isUnknown ? "#be123c" : "#065f46"}
+            >
+              {isSpring ? "SPRING RETURN" : isUnknown ? "CEK SPRING?" : "STAY-PUT"}
             </text>
           </g>
         );
@@ -152,21 +190,44 @@ function PartHardwareSvg({
       )}
 
       {/* 3. PUSH BUTTON FLUSH / ILLUMINATED */}
-      {(spec.archetype === "PUSH_BUTTON_FLUSH" || spec.archetype === "PUSH_BUTTON_ILLUMINATED") && (
-        <g>
-          <rect x="24" y="8" width="52" height="14" rx="2.5" fill="#0f172a" />
-          <text x="50" y="17.5" textAnchor="middle" fontSize="7" fontWeight="800" fill="#ffffff">
-            {spec.archetype === "PUSH_BUTTON_ILLUMINATED" ? "LED 24V" : "Ø22 PB"}
-          </text>
-          <circle cx="50" cy="56" r="29" fill={`url(#${gMetal})`} stroke="#475569" strokeWidth="2" />
-          <circle cx="50" cy="56" r="23" fill="#334155" />
-          <circle cx="50" cy="56" r="20" fill={`url(#${gLens})`} stroke={col.dark} strokeWidth="1.2" />
-          {spec.archetype === "PUSH_BUTTON_ILLUMINATED" && (
-            <circle cx="50" cy="56" r="11" fill={col.light} opacity="0.55" />
-          )}
-          <ellipse cx="43" cy="48" rx="7" ry="4" fill="#ffffff" opacity="0.5" transform="rotate(-25 43 48)" />
-        </g>
-      )}
+      {(spec.archetype === "PUSH_BUTTON_FLUSH" || spec.archetype === "PUSH_BUTTON_ILLUMINATED") && (() => {
+        const isIlluminated = spec.archetype === "PUSH_BUTTON_ILLUMINATED";
+        const isLatching = spec.switchAction?.mechanism === "LATCHING";
+        const isMomentary = spec.switchAction?.mechanism === "MOMENTARY";
+        const topText = isIlluminated
+          ? isLatching
+            ? "LED LOCK"
+            : isMomentary
+              ? "LED MOM"
+              : "LED Ø22"
+          : isLatching
+            ? "LATCHING"
+            : isMomentary
+              ? "MOMENTARY"
+              : "CEK PB?";
+        return (
+          <g>
+            <rect
+              x="18"
+              y="8"
+              width="64"
+              height="14"
+              rx="2.5"
+              fill={isLatching ? "#6d28d9" : isMomentary ? "#0f172a" : "#991b1b"}
+            />
+            <text x="50" y="17.5" textAnchor="middle" fontSize="6.6" fontWeight="900" fill="#ffffff">
+              {topText}
+            </text>
+            <circle cx="50" cy="56" r="29" fill={`url(#${gMetal})`} stroke="#475569" strokeWidth="2" />
+            <circle cx="50" cy="56" r="23" fill="#334155" />
+            <circle cx="50" cy="56" r="20" fill={`url(#${gLens})`} stroke={col.dark} strokeWidth="1.2" />
+            {isIlluminated && (
+              <circle cx="50" cy="56" r="11" fill={col.light} opacity="0.55" />
+            )}
+            <ellipse cx="43" cy="48" rx="7" ry="4" fill="#ffffff" opacity="0.5" transform="rotate(-25 43 48)" />
+          </g>
+        );
+      })()}
 
       {/* 4. PILOT LAMP */}
       {spec.archetype === "PILOT_LAMP" && (
@@ -649,23 +710,34 @@ function PartHardwareSvg({
   );
 }
 
-export interface SelectorSwitchPositionBadgeProps {
-  info: SelectorSwitchInfo;
+export interface SwitchActionBadgeProps {
+  info: SwitchActionSpec;
   compact?: boolean;
-  onSelectVariant?: (variant: SelectorPositionVariant) => void;
 }
 
-export const SelectorSwitchPositionBadge = memo(function SelectorSwitchPositionBadge({
+export const SwitchActionBadge = memo(function SwitchActionBadge({
   info,
   compact = false,
-  onSelectVariant,
-}: SelectorSwitchPositionBadgeProps) {
+}: SwitchActionBadgeProps) {
   const pillStyle =
-    info.variant === "1_POSISI"
-      ? "bg-amber-100 text-amber-900 border-amber-300"
-      : info.variant === "3_POSISI"
-        ? "bg-purple-100 text-purple-900 border-purple-300"
-        : "bg-indigo-100 text-indigo-900 border-indigo-300";
+    info.mechanism === "SPRING_RETURN"
+      ? "bg-amber-100 text-amber-950 border-amber-400"
+      : info.mechanism === "STAY_PUT"
+        ? "bg-emerald-50 text-emerald-900 border-emerald-300"
+        : info.mechanism === "MOMENTARY"
+          ? "bg-sky-50 text-sky-900 border-sky-300"
+          : info.mechanism === "LATCHING"
+            ? "bg-purple-100 text-purple-950 border-purple-400"
+            : info.mechanism === "UNKNOWN"
+              ? "bg-rose-100 text-rose-900 border-rose-400"
+              : "bg-rose-50 text-rose-900 border-rose-300";
+
+  const IconComp =
+    info.mechanism === "UNKNOWN"
+      ? ShieldAlert
+      : info.mechanism === "SPRING_RETURN" || info.mechanism === "MOMENTARY"
+        ? RotateCcw
+        : Lock;
 
   return (
     <div className="inline-flex flex-col gap-1">
@@ -674,55 +746,31 @@ export const SelectorSwitchPositionBadge = memo(function SelectorSwitchPositionB
           className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-extrabold tracking-tight ${pillStyle}`}
           title={info.detailLabel}
         >
+          <IconComp className="w-3 h-3 shrink-0" />
           <span>{info.shortBadge}</span>
-          {!compact && (
-            <span className="opacity-75 font-mono">• {info.contactSpec}</span>
+          {info.contactSpec && (
+            <span className="opacity-80 font-mono">• {info.contactSpec}</span>
           )}
         </span>
-        {info.perluKonfirmasiPosisi && !compact && (
-          <span
-            className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 border border-rose-300 text-[10px] font-bold"
-            title="Pastikan apakah butuh 1 Posisi (ON-OFF / 1 Output) atau 2 Posisi (2 Output / Auto-Man)"
-          >
-            <ShieldAlert className="w-3 h-3" />
-            Pilih Posisi
+
+        {info.keyWithdrawal && !compact && (
+          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-50 text-amber-900 border border-amber-300 text-[10px] font-bold">
+            <KeyRound className="w-3 h-3 shrink-0" />
+            <span>{info.keyWithdrawal}</span>
           </span>
         )}
       </div>
 
-      {onSelectVariant && (
-        <div className="inline-flex items-center gap-1 flex-wrap">
-          <span className="text-[10px] font-bold text-slate-500">Set Posisi:</span>
-          {(
-            [
-              { v: "1_POSISI", label: "1 Posisi (ON-OFF)" },
-              { v: "2_POSISI", label: "2 Posisi (2 Output)" },
-              { v: "3_POSISI", label: "3 Posisi (1-OFF-2)" },
-            ] as const
-          ).map((opt) => {
-            const active = info.variant === opt.v;
-            return (
-              <button
-                key={opt.v}
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onSelectVariant(opt.v);
-                }}
-                className={`px-1.5 py-0.5 rounded-md text-[10px] font-extrabold border transition cursor-pointer ${
-                  active
-                    ? opt.v === "1_POSISI"
-                      ? "bg-amber-600 text-white border-amber-700 shadow-2xs"
-                      : opt.v === "3_POSISI"
-                        ? "bg-purple-600 text-white border-purple-700 shadow-2xs"
-                        : "bg-indigo-600 text-white border-indigo-700 shadow-2xs"
-                    : "bg-white text-slate-600 border-slate-300 hover:bg-slate-100"
-                }`}
-              >
-                {opt.label}
-              </button>
-            );
-          })}
+      {info.hasTextConflict && info.conflictMessage && !compact && (
+        <div className="inline-flex items-center gap-1 text-[10px] font-bold text-rose-700 bg-rose-50 border border-rose-300 rounded px-2 py-0.5">
+          <ShieldAlert className="w-3 h-3 shrink-0" />
+          <span>{info.conflictMessage}</span>
+        </div>
+      )}
+
+      {info.counterpartHint && !compact && (
+        <div className="text-[10px] font-semibold text-slate-600">
+          {info.counterpartHint}
         </div>
       )}
     </div>
@@ -774,21 +822,23 @@ export const PartThumbnail = memo(function PartThumbnail({
       } ${className}`}
     >
       <PartHardwareSvg spec={spec} uid={uid} />
-      {spec.selectorInfo && size !== "xs" && (
+      {spec.switchAction && size !== "xs" && (
         <span
           className={`absolute bottom-0.5 right-0.5 px-1 py-0 rounded text-[8px] font-black leading-tight border ${
-            spec.selectorInfo.variant === "1_POSISI"
+            spec.switchAction.mechanism === "SPRING_RETURN"
               ? "bg-amber-500 text-white border-amber-700"
-              : spec.selectorInfo.variant === "3_POSISI"
-                ? "bg-purple-600 text-white border-purple-800"
-                : "bg-indigo-600 text-white border-indigo-800"
+              : spec.switchAction.mechanism === "STAY_PUT"
+                ? "bg-emerald-600 text-white border-emerald-800"
+                : spec.switchAction.mechanism === "MOMENTARY"
+                  ? "bg-sky-600 text-white border-sky-800"
+                  : spec.switchAction.mechanism === "LATCHING"
+                    ? "bg-purple-600 text-white border-purple-800"
+                    : spec.switchAction.mechanism === "UNKNOWN"
+                      ? "bg-rose-600 text-white border-rose-800"
+                      : "bg-rose-700 text-white border-rose-900"
           }`}
         >
-          {spec.selectorInfo.variant === "1_POSISI"
-            ? "1P"
-            : spec.selectorInfo.variant === "3_POSISI"
-              ? "3P"
-              : "2P"}
+          {spec.switchAction.microStamp}
         </span>
       )}
     </div>
@@ -881,67 +931,158 @@ export const PartThumbnail = memo(function PartThumbnail({
                       </div>
                     )}
 
-                    {spec.selectorInfo && (
+                    {spec.switchAction && (
                       <div className="pt-1">
-                        <SelectorSwitchPositionBadge info={spec.selectorInfo} />
+                        <SwitchActionBadge info={spec.switchAction} />
                       </div>
                     )}
                   </div>
                 </div>
 
-                {spec.selectorInfo && (
+                {spec.switchAction && (
                   <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3 space-y-2">
                     <div className="text-xs font-extrabold text-amber-950 flex items-center gap-1.5">
                       <Info className="w-4 h-4 text-amber-600" />
-                      Perbandingan Posisi Selector Switch (Agar Tidak Salah Beli)
+                      Verifikasi Mekanisme Aksi Switch / Button (Agar Tidak Salah Beli)
                     </div>
-                    <div className="grid grid-cols-3 gap-2 text-[11px]">
-                      {(
-                        [
-                          {
-                            v: "1_POSISI",
-                            title: "1 Posisi Kerja",
-                            sub: "OFF -> ON (1NO)",
-                            ex: "YW1S-2E10 / ASW210",
-                          },
-                          {
-                            v: "2_POSISI",
-                            title: "2 Posisi Kerja",
-                            sub: "Kiri <-> Kanan (1NO+1NC)",
-                            ex: "YW1S-2E11 / ASW211",
-                          },
-                          {
-                            v: "3_POSISI",
-                            title: "3 Posisi Kerja",
-                            sub: "Kiri - OFF - Kanan (2NO)",
-                            ex: "YW1S-3E20 / ASW320",
-                          },
-                        ] as const
-                      ).map((c) => {
-                        const isMatch = spec.selectorInfo?.variant === c.v;
-                        return (
-                          <div
-                            key={c.v}
-                            className={`p-2 rounded-lg border ${
-                              isMatch
-                                ? "bg-white border-emerald-500 ring-2 ring-emerald-200"
-                                : "bg-white/60 border-slate-200 opacity-75"
-                            }`}
-                          >
-                            <div className="font-extrabold text-slate-900 flex items-center justify-between">
-                              <span>{c.title}</span>
-                              {isMatch && (
-                                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                              )}
+                    {(spec.switchAction.deviceCategory === "SELECTOR_SWITCH" ||
+                      spec.switchAction.deviceCategory === "KEY_SWITCH") && (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
+                        {(
+                          [
+                            {
+                              m: "STAY_PUT" as const,
+                              title: "Stay-Put (Tidak Spring)",
+                              sub: "Tuas tetap diam / mengunci di posisi yang diputar (Manual / Mode)",
+                              ex: "XB2BD25C • XB2BG21C • YW1S-2E11",
+                            },
+                            {
+                              m: "SPRING_RETURN" as const,
+                              title: "Spring Return (Balik Otomatis)",
+                              sub: "Menggunakan pegas, langsung balik ke posisi awal saat dilepas",
+                              ex: "XB2BD45C • XB2BG61C • YW1S-21E11",
+                            },
+                          ] as const
+                        ).map((c) => {
+                          const isMatch = spec.switchAction?.mechanism === c.m;
+                          return (
+                            <div
+                              key={c.m}
+                              className={`p-2 rounded-lg border ${
+                                isMatch
+                                  ? "bg-white border-emerald-500 ring-2 ring-emerald-200"
+                                  : "bg-white/60 border-slate-200 opacity-75"
+                              }`}
+                            >
+                              <div className="font-extrabold text-slate-900 flex items-center justify-between">
+                                <span>{c.title}</span>
+                                {isMatch && (
+                                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                                )}
+                              </div>
+                              <div className="text-slate-600 mt-0.5">{c.sub}</div>
+                              <div className="font-mono text-[10px] text-blue-700 font-bold mt-1">
+                                {c.ex}
+                              </div>
                             </div>
-                            <div className="text-slate-600 mt-0.5">{c.sub}</div>
-                            <div className="font-mono text-[10px] text-blue-700 font-bold mt-1">
-                              {c.ex}
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {spec.switchAction.deviceCategory === "PUSH_BUTTON" && (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
+                        {(
+                          [
+                            {
+                              m: "MOMENTARY" as const,
+                              title: "Momentary (Tekan-Balik)",
+                              sub: "Aktif hanya saat ditekan, langsung kembali saat jari dilepas",
+                              ex: "YW1B-M1E10 • XB2BA31C • AR22F0",
+                            },
+                            {
+                              m: "LATCHING" as const,
+                              title: "Latching / Alternate (Mengunci)",
+                              sub: "Sekali tekan tetap mengunci, tekan kedua kali baru lepas",
+                              ex: "YW1B-A1E11 • AR22F5 • XB4BH",
+                            },
+                          ] as const
+                        ).map((c) => {
+                          const isMatch = spec.switchAction?.mechanism === c.m;
+                          return (
+                            <div
+                              key={c.m}
+                              className={`p-2 rounded-lg border ${
+                                isMatch
+                                  ? "bg-white border-emerald-500 ring-2 ring-emerald-200"
+                                  : "bg-white/60 border-slate-200 opacity-75"
+                              }`}
+                            >
+                              <div className="font-extrabold text-slate-900 flex items-center justify-between">
+                                <span>{c.title}</span>
+                                {isMatch && (
+                                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                                )}
+                              </div>
+                              <div className="text-slate-600 mt-0.5">{c.sub}</div>
+                              <div className="font-mono text-[10px] text-blue-700 font-bold mt-1">
+                                {c.ex}
+                              </div>
                             </div>
-                          </div>
-                        );
-                      })}
-                    </div>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {spec.switchAction.deviceCategory === "EMERGENCY_STOP" && (
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px]">
+                        {(
+                          [
+                            {
+                              m: "TURN_RELEASE" as const,
+                              title: "Putar Reset (Twist)",
+                              sub: "Mengunci, lepas dengan diputar searah panah",
+                              ex: "YW1B-V4E02 • XB2BS542C",
+                            },
+                            {
+                              m: "PULL_RELEASE" as const,
+                              title: "Tarik Reset (Push-Pull)",
+                              sub: "Mengunci, lepas dengan ditarik keluar",
+                              ex: "XB2BT42C • XB4BT845",
+                            },
+                            {
+                              m: "KEY_RELEASE" as const,
+                              title: "Kunci Reset (Key)",
+                              sub: "Hanya bisa di-reset memakai anak kunci",
+                              ex: "XB4BS9445 • XB5AS9445",
+                            },
+                          ] as const
+                        ).map((c) => {
+                          const isMatch = spec.switchAction?.mechanism === c.m;
+                          return (
+                            <div
+                              key={c.m}
+                              className={`p-2 rounded-lg border ${
+                                isMatch
+                                  ? "bg-white border-emerald-500 ring-2 ring-emerald-200"
+                                  : "bg-white/60 border-slate-200 opacity-75"
+                              }`}
+                            >
+                              <div className="font-extrabold text-slate-900 flex items-center justify-between">
+                                <span>{c.title}</span>
+                                {isMatch && (
+                                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                                )}
+                              </div>
+                              <div className="text-slate-600 mt-0.5">{c.sub}</div>
+                              <div className="font-mono text-[10px] text-blue-700 font-bold mt-1">
+                                {c.ex}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
                 )}
 

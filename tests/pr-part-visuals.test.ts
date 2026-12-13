@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   applySelectorPositionToFields,
   detectSelectorSwitchInfo,
+  detectSwitchActionSpec,
   resolvePartVisualSpec,
 } from "../src/lib/part-visual-classifier";
 import {
@@ -170,6 +171,194 @@ describe("Part Visual Classifier & Selector Switch 1/2/3 Posisi", () => {
     expect(DEFAULT_PR_CATALOG.some((i) => i.tipeModel === "YW1S-2E10")).toBe(true);
     expect(DEFAULT_PR_CATALOG.some((i) => i.tipeModel === "ASW210")).toBe(true);
     expect(DEFAULT_PR_CATALOG.some((i) => i.tipeModel === "YW1S-2E11")).toBe(true);
+    expect(DEFAULT_PR_CATALOG.some((i) => i.tipeModel === "XB2BD25C")).toBe(true);
+    expect(DEFAULT_PR_CATALOG.some((i) => i.tipeModel === "XB2BD45C")).toBe(true);
+    expect(DEFAULT_PR_CATALOG.some((i) => i.tipeModel === "XB2BG61C")).toBe(true);
+    expect(DEFAULT_PR_CATALOG.some((i) => i.tipeModel === "YW1B-A1E11")).toBe(true);
+  });
+});
+
+describe("Switch & Button Action Mechanism Decoder (Spring vs Stay-Put, Momentary vs Latching)", () => {
+  it("decodes XB2BD45C Black 22mm as SPRING RETURN Right->Left (1NO+1NC) even with stale 3-pos partName", () => {
+    const res = detectSwitchActionSpec({
+      partType: "XB2BD45C Black 22mm",
+      partName: "Selector Switch 3-Posisi (1-OFF-2 / 2NO)",
+      merek: "Schneider",
+    });
+    expect(res).not.toBeNull();
+    expect(res?.deviceCategory).toBe("SELECTOR_SWITCH");
+    expect(res?.mechanism).toBe("SPRING_RETURN");
+    expect(res?.isSpringOrMomentary).toBe(true);
+    expect(res?.microStamp).toBe("SPR");
+    expect(res?.contactSpec).toBe("1NO + 1NC");
+    expect(res?.counterpartHint).toContain("XB2BD25C");
+    expect(res?.decodedFromModelCode).toBe(true);
+
+    const visual = resolvePartVisualSpec({
+      partType: "XB2BD45C Black 22mm",
+      partName: "Selector Switch 3-Posisi (1-OFF-2 / 2NO)",
+    });
+    expect(visual.switchAction?.mechanism).toBe("SPRING_RETURN");
+    expect(visual.badgeText).toContain("SPRING RETURN");
+  });
+
+  it("distinguishes Schneider Stay-Put vs Spring Return selector switches (XB2 / XB4 / XB5)", () => {
+    for (const stayCode of ["XB2BD21C", "XB2BD25C", "XB2BD33C", "XB4BD21", "XB5AD25"]) {
+      const res = detectSwitchActionSpec({ partType: stayCode });
+      expect(res?.mechanism).toBe("STAY_PUT");
+      expect(res?.isSpringOrMomentary).toBe(false);
+      expect(res?.microStamp).toBe("STAY");
+    }
+
+    for (const springCode of ["XB2BD41C", "XB2BD53C", "XB4BD41", "XB4BD53", "XB5AD41", "XB5AD53"]) {
+      const res = detectSwitchActionSpec({ partType: springCode });
+      expect(res?.mechanism).toBe("SPRING_RETURN");
+      expect(res?.isSpringOrMomentary).toBe(true);
+      expect(res?.microStamp).toBe("SPR");
+    }
+  });
+
+  it("decodes Schneider Key Switches (XB2BG21C, XB2BG41C, XB2BG61C, XB2BG33C, XB2BG03C) & key withdrawal", () => {
+    const bg21 = detectSwitchActionSpec({ partType: "XB2BG21C" });
+    expect(bg21?.deviceCategory).toBe("KEY_SWITCH");
+    expect(bg21?.mechanism).toBe("STAY_PUT");
+    expect(bg21?.keyWithdrawal).toContain("Kiri");
+    expect(bg21?.contactSpec).toBe("1NO");
+
+    const bg41 = detectSwitchActionSpec({ partType: "XB2BG41C" });
+    expect(bg41?.deviceCategory).toBe("KEY_SWITCH");
+    expect(bg41?.mechanism).toBe("STAY_PUT");
+    expect(bg41?.keyWithdrawal).toContain("Kiri & Kanan");
+
+    const bg61 = detectSwitchActionSpec({ partType: "XB2BG61C" });
+    expect(bg61?.deviceCategory).toBe("KEY_SWITCH");
+    expect(bg61?.mechanism).toBe("SPRING_RETURN");
+    expect(bg61?.isSpringOrMomentary).toBe(true);
+    expect(bg61?.keyWithdrawal).toContain("Kiri");
+    expect(bg61?.counterpartHint).toContain("XB2BG21C");
+
+    const bg33 = detectSwitchActionSpec({ partType: "XB2BG33C" });
+    expect(bg33?.mechanism).toBe("STAY_PUT");
+    expect(bg33?.keyWithdrawal).toContain("Tengah");
+    expect(bg33?.contactSpec).toBe("2NO");
+
+    const bg03 = detectSwitchActionSpec({ partType: "XB2BG03C" });
+    expect(bg03?.mechanism).toBe("STAY_PUT");
+    expect(bg03?.keyWithdrawal).toContain("Semua posisi");
+  });
+
+  it("decodes IDEC, Fuji Electric, Omron, and Autonics selector & key switches accurately", () => {
+    // IDEC
+    expect(detectSwitchActionSpec({ partType: "YW1S-2E11" })?.mechanism).toBe("STAY_PUT");
+    expect(detectSwitchActionSpec({ partType: "YW1S-21E11" })?.mechanism).toBe("SPRING_RETURN");
+    expect(detectSwitchActionSpec({ partType: "YW1S-33E20" })?.mechanism).toBe("SPRING_RETURN");
+
+    const idecKeyStay = detectSwitchActionSpec({ partType: "YW1K-2AE11" });
+    expect(idecKeyStay?.deviceCategory).toBe("KEY_SWITCH");
+    expect(idecKeyStay?.mechanism).toBe("STAY_PUT");
+    expect(idecKeyStay?.keyWithdrawal).toContain("Semua posisi");
+
+    const idecKeySpring = detectSwitchActionSpec({ partType: "YW1K-21E11" });
+    expect(idecKeySpring?.deviceCategory).toBe("KEY_SWITCH");
+    expect(idecKeySpring?.mechanism).toBe("SPRING_RETURN");
+
+    // Fuji
+    expect(detectSwitchActionSpec({ partType: "AR22PR-211B Z9" })?.mechanism).toBe("STAY_PUT");
+    expect(detectSwitchActionSpec({ partType: "AR22PR-011B Z9" })?.mechanism).toBe("SPRING_RETURN");
+    const fujiKeyStay = detectSwitchActionSpec({ partType: "AR22JR-2A 11 B B Z9" });
+    expect(fujiKeyStay?.deviceCategory).toBe("KEY_SWITCH");
+    expect(fujiKeyStay?.mechanism).toBe("STAY_PUT");
+    expect(fujiKeyStay?.contactSpec).toBe("1NO + 1NC");
+    const fujiKeySpring = detectSwitchActionSpec({ partType: "AR22JR-0A10A" });
+    expect(fujiKeySpring?.deviceCategory).toBe("KEY_SWITCH");
+    expect(fujiKeySpring?.mechanism).toBe("SPRING_RETURN");
+
+    // Omron
+    expect(detectSwitchActionSpec({ partType: "A22NS-2BM-NRA-G101" })?.mechanism).toBe("STAY_PUT");
+    expect(detectSwitchActionSpec({ partType: "A22NS-2BL-NRA-G101" })?.mechanism).toBe("SPRING_RETURN");
+
+    // Autonics
+    const s2srStay = detectSwitchActionSpec({ partType: "S2SR-S7R2A" });
+    expect(s2srStay?.mechanism).toBe("STAY_PUT");
+    expect(s2srStay?.contactSpec).toBe("2NO");
+    const s2srSpring = detectSwitchActionSpec({ partType: "S2SR-S1A" });
+    expect(s2srSpring?.mechanism).toBe("SPRING_RETURN");
+    expect(s2srSpring?.contactSpec).toBe("1NO");
+  });
+
+  it("distinguishes Push Buttons: Momentary vs Latching/Alternate", () => {
+    for (const mom of ["YW1B-M1E10", "YW1L-MF2E11Q", "XB2BA31C", "XB2-BW33B1C", "AR22F010", "S2PR-P1YA"]) {
+      const res = detectSwitchActionSpec({ partType: mom });
+      expect(res?.deviceCategory).toBe("PUSH_BUTTON");
+      expect(res?.mechanism).toBe("MOMENTARY");
+      expect(res?.isSpringOrMomentary).toBe(true);
+      expect(res?.microStamp).toBe("MOM");
+    }
+
+    for (const latch of ["YW1B-A1E11", "AR22F511", "XB4BH31"]) {
+      const res = detectSwitchActionSpec({ partType: latch });
+      expect(res?.deviceCategory).toBe("PUSH_BUTTON");
+      expect(res?.mechanism).toBe("LATCHING");
+      expect(res?.isSpringOrMomentary).toBe(false);
+      expect(res?.microStamp).toBe("LOCK");
+    }
+
+    const byText = detectSwitchActionSpec({
+      partType: "PB-MODE",
+      partName: "Push Button Latching Alternate 22mm",
+    });
+    expect(byText?.mechanism).toBe("LATCHING");
+  });
+
+  it("identifies Emergency Stop release mechanisms and excludes Legend Plates", () => {
+    expect(detectSwitchActionSpec({ partType: "YW1B-V4E02" })?.mechanism).toBe("TURN_RELEASE");
+    expect(detectSwitchActionSpec({ partType: "XB2BS542C" })?.mechanism).toBe("TURN_RELEASE");
+    expect(detectSwitchActionSpec({ partType: "XB2BT42C" })?.mechanism).toBe("PULL_RELEASE");
+    expect(detectSwitchActionSpec({ partType: "XB4BS9445" })?.mechanism).toBe("KEY_RELEASE");
+    expect(
+      detectSwitchActionSpec({
+        partType: "HNAV-27",
+        partName: "Emergency Stop Legend Plate",
+      })
+    ).toBeNull();
+  });
+
+  it("flags generic switches/buttons lacking spring/momentary clarity and detects text conflicts", () => {
+    const unknownSel = detectSwitchActionSpec({
+      partType: "SS-MODE",
+      partName: "Selector Switch",
+    });
+    expect(unknownSel?.mechanism).toBe("UNKNOWN");
+    expect(unknownSel?.needsConfirmation).toBe(true);
+    expect(unknownSel?.microStamp).toBe("CEK?");
+
+    const unknownPb = detectSwitchActionSpec({
+      partType: "PB-1",
+      partName: "Push Button 22mm",
+    });
+    expect(unknownPb?.mechanism).toBe("UNKNOWN");
+    expect(unknownPb?.needsConfirmation).toBe(true);
+
+    const conflict = detectSwitchActionSpec({
+      partType: "XB2BD45C",
+      partName: "Selector Switch",
+      spesifikasi: "Stay-put 1NO+1NC",
+    });
+    expect(conflict?.mechanism).toBe("SPRING_RETURN");
+    expect(conflict?.hasTextConflict).toBe(true);
+    expect(conflict?.conflictMessage).toContain("SPRING RETURN");
+  });
+
+  it("returns null for non-switch parts (LOTO isolator, Hub switch, Reed switch, PLC, Pilot Lamp)", () => {
+    for (const nonSwitch of [
+      { partType: "EZAROTE", partName: "Main Switch Rotary Isolator (LOTO)" },
+      { partType: "NS-205", partName: "Industrial Ethernet Hub Switch 5-Port" },
+      { partType: "D-M9B", partName: "Reed Switch Silinder" },
+      { partType: "FX5U-32MR/ES", partName: "Compact PLC Unit" },
+      { partType: "YW1P-2EQ24V-S", partName: "Pilot Lamp LED 24VDC" },
+    ]) {
+      expect(detectSwitchActionSpec(nonSwitch)).toBeNull();
+    }
   });
 });
 
